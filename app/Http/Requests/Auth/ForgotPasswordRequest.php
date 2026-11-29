@@ -23,11 +23,19 @@ class ForgotPasswordRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'email.required' => 'لازم تكتب الإيميل المسجل.',
+            'email.email' => 'صيغة الإيميل مش صح.',
+        ];
+    }
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }

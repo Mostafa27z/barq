@@ -21,9 +21,24 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email:filter', 'max:255', 'unique:users,email'],
+            'phone' => ['required', 'string', 'min:10', 'max:20', 'unique:users,phone'],
+            'email' => ['nullable', 'string', 'email:filter', 'max:255', 'unique:users,email'],
+            'national_id' => ['nullable', 'string', 'max:20'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'device_name' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'لازم تكتب اسمك بالكامل.',
+            'phone.required' => 'رقم الموبايل مطلوب للتسجيل.',
+            'phone.unique' => 'رقم الموبايل ده مسجل قبل كده.',
+            'email.email' => 'صيغة الإيميل مش صح.',
+            'email.unique' => 'الإيميل ده مسجل قبل كده.',
+            'password.required' => 'لازم تكتب كلمة السر.',
+            'password.confirmed' => 'تأكيد كلمة السر مش متطابق.',
         ];
     }
 
@@ -31,7 +46,7 @@ class RegisterRequest extends FormRequest
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }

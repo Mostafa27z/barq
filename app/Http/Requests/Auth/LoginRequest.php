@@ -13,15 +13,32 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('login')) {
+            $this->merge([
+                'login' => $this->input('phone') ?? $this->input('email'),
+            ]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email:filter'],
+            'login' => ['required', 'string'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'login.required' => 'لازم تكتب رقم الموبايل أو الإيميل.',
+            'password.required' => 'لازم تكتب كلمة السر.',
         ];
     }
 
@@ -29,7 +46,7 @@ class LoginRequest extends FormRequest
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }

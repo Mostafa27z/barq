@@ -25,11 +25,22 @@ class ChangePasswordRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'current_password.required' => 'لازم تكتب كلمة السر الحالية.',
+            'current_password.current_password' => 'كلمة السر الحالية مش صح.',
+            'password.required' => 'لازم تكتب كلمة السر الجديدة.',
+            'password.confirmed' => 'تأكيد كلمة السر الجديدة مش متطابق.',
+            'password.different' => 'كلمة السر الجديدة لازم تكون مختلفة عن الحالية.',
+        ];
+    }
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }

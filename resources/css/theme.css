@@ -1,0 +1,34 @@
+/*
+ * Unified Theme Configuration for Barq Bus System
+ * Change any color or radius token here to retheme the entire application.
+ */
+:root {
+    --brand-50: #eff8f9;
+    --brand-100: #d6eef0;
+    --brand-200: #b2dde2;
+    --brand-300: #7dc5cd;
+    --brand-400: #42a3af;
+    --brand-500: #1b818e;
+    --brand-600: #0d5c63;
+    --brand-700: #0b4c52;
+    --brand-800: #093d42;
+    --brand-900: #062e32;
+
+    --accent-50: #fff7ed;
+    --accent-100: #ffedd5;
+    --accent-500: #f97316;
+    --accent-600: #ea580c;
+
+    --bg-page: #f4f7f8;
+    --bg-surface: #ffffff;
+    --bg-muted: #f8fafb;
+
+    --ink-900: #0f172a;
+    --ink-700: #334155;
+    --ink-500: #64748b;
+    --ink-400: #94a3b8;
+
+    --border-subtle: #e2e8f0;
+    --radius-card: 1rem;
+    --radius-control: 0.75rem;
+}

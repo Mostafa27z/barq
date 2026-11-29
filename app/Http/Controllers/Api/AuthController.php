@@ -22,45 +22,60 @@ class AuthController extends Controller
     use ApiResponseTrait;
 
     /**
-     * Register a new user.
+     * Register a new client account.
      */
     public function register(RegisterRequest $request): JsonResponse
     {
         $user = User::create([
             'name' => $request->name,
-            'email' => $request->email,
+            'phone' => $request->phone,
+            'email' => $request->email ?: null,
+            'national_id' => $request->national_id,
+            'role' => User::ROLE_CLIENT,
+            'is_active' => true,
             'password' => Hash::make($request->password),
         ]);
 
-        $deviceName = $request->input('device_name', 'auth_token');
+        $deviceName = $request->input('device_name', 'flutter_app');
         $token = $user->createToken($deviceName)->plainTextToken;
 
         return $this->successResponse([
             'user' => new UserResource($user),
             'token' => $token,
             'token_type' => 'Bearer',
-        ], 'User registered successfully', 201);
+        ], 'تم إنشاء حسابك بنجاح، أهلاً بيك في برق.', 201);
     }
 
     /**
-     * Authenticate user and issue API token.
+     * Authenticate user by phone or email and issue API token.
      */
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = User::where('email', $request->email)->first();
+        $loginValue = trim((string) $request->input('login'));
+
+        $user = User::query()
+            ->where('phone', $loginValue)
+            ->orWhere(function ($q) use ($loginValue) {
+                $q->whereNotNull('email')->where('email', $loginValue);
+            })
+            ->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
-            return $this->errorResponse('Invalid email or password', 401);
+            return $this->errorResponse('رقم الموبايل أو الإيميل أو كلمة السر غلط.', 401);
         }
 
-        $deviceName = $request->input('device_name', 'auth_token');
+        if (! $user->is_active) {
+            return $this->errorResponse('الحساب ده موقوف حالياً، تواصل مع خدمة العملاء.', 403);
+        }
+
+        $deviceName = $request->input('device_name', 'flutter_app');
         $token = $user->createToken($deviceName)->plainTextToken;
 
         return $this->successResponse([
             'user' => new UserResource($user),
             'token' => $token,
             'token_type' => 'Bearer',
-        ], 'Login successful', 200);
+        ], 'تم تسجيل الدخول بنجاح.', 200);
     }
 
     /**
@@ -70,7 +85,7 @@ class AuthController extends Controller
     {
         return $this->successResponse([
             'user' => new UserResource($request->user()),
-        ], 'User profile retrieved successfully');
+        ], 'تم جلب بيانات الحساب بنجاح.');
     }
 
     /**
@@ -79,11 +94,15 @@ class AuthController extends Controller
     public function updateProfile(UpdateProfileRequest $request): JsonResponse
     {
         $user = $request->user();
-        $user->update($request->only('name', 'email'));
+        $user->update([
+            'name' => $request->name,
+            'phone' => $request->phone,
+            'email' => $request->filled('email') ? $request->email : null,
+        ]);
 
         return $this->successResponse([
             'user' => new UserResource($user),
-        ], 'Profile updated successfully');
+        ], 'تم تحديث بيانات حسابك بنجاح.');
     }
 
     /**
@@ -96,7 +115,7 @@ class AuthController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        return $this->successResponse(null, 'Password updated successfully');
+        return $this->successResponse(null, 'تم تغيير كلمة السر بنجاح.');
     }
 
     /**
@@ -106,7 +125,7 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()?->delete();
 
-        return $this->successResponse(null, 'Successfully logged out');
+        return $this->successResponse(null, 'تم تسجيل الخروج بنجاح.');
     }
 
     /**
@@ -116,7 +135,7 @@ class AuthController extends Controller
     {
         $request->user()->tokens()->delete();
 
-        return $this->successResponse(null, 'Successfully logged out from all devices');
+        return $this->successResponse(null, 'تم تسجيل الخروج من كل الأجهزة بنجاح.');
     }
 
     /**
@@ -129,10 +148,10 @@ class AuthController extends Controller
         );
 
         if ($status === Password::RESET_LINK_SENT) {
-            return $this->successResponse(null, __($status));
+            return $this->successResponse(null, 'بعتنالك رابط إعادة تعيين كلمة السر على إيميلك.');
         }
 
-        return $this->errorResponse(__($status), 400);
+        return $this->errorResponse('مقدرناش نبعت رابط استرجاع كلمة السر للإيميل ده.', 400);
     }
 
     /**
@@ -150,9 +169,9 @@ class AuthController extends Controller
         );
 
         if ($status === Password::PASSWORD_RESET) {
-            return $this->successResponse(null, __($status));
+            return $this->successResponse(null, 'تم تغيير كلمة السر بنجاح، تقدر تسجل دخول دلوقتي.');
         }
 
-        return $this->errorResponse(__($status), 400);
+        return $this->errorResponse('رابط استرجاع كلمة السر غير صالح أو انتهت صلاحيته.', 400);
     }
 }

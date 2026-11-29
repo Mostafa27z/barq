@@ -26,11 +26,22 @@ class ResetPasswordRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'token.required' => 'كود الاسترجاع مطلوب.',
+            'email.required' => 'الإيميل مطلوب.',
+            'email.email' => 'صيغة الإيميل مش صح.',
+            'password.required' => 'كلمة السر الجديدة مطلوبة.',
+            'password.confirmed' => 'تأكيد كلمة السر مش متطابق.',
+        ];
+    }
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }

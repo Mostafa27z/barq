@@ -23,8 +23,15 @@ class UpdateProfileRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'phone' => [
                 'required',
+                'string',
+                'min:10',
+                'max:20',
+                Rule::unique('users', 'phone')->ignore($userId),
+            ],
+            'email' => [
+                'nullable',
                 'string',
                 'email:filter',
                 'max:255',
@@ -33,11 +40,22 @@ class UpdateProfileRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'الاسم مطلوب.',
+            'phone.required' => 'رقم الموبايل مطلوب.',
+            'phone.unique' => 'رقم الموبايل ده مستخدم في حساب تاني.',
+            'email.email' => 'صيغة الإيميل مش صح.',
+            'email.unique' => 'الإيميل ده مستخدم في حساب تاني.',
+        ];
+    }
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'success' => false,
-            'message' => 'Validation error',
+            'message' => 'في بيانات محتاجة مراجعة.',
             'errors' => $validator->errors(),
         ], 422));
     }
