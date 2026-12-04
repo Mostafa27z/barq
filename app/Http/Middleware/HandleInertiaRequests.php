@@ -15,6 +15,13 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    public function handle(Request $request, \Closure $next)
+    {
+        app()->setLocale('ar');
+
+        return parent::handle($request, $next);
+    }
+
     /**
      * Determines the current asset version.
      */

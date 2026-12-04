@@ -17,17 +17,8 @@ Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register'])->name('api.auth.register');
         Route::post('/login', [AuthController::class, 'login'])->name('api.auth.login');
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
+        Route::post('/verify-reset-otp', [AuthController::class, 'verifyResetOtp'])->name('api.auth.verify-reset-otp');
         Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');
-        Route::get('/reset-password/{token}', function (string $token) {
-            return response()->json([
-                'success' => true,
-                'message' => 'كود إعادة تعيين كلمة السر جاهز.',
-                'data' => [
-                    'token' => $token,
-                    'email' => request()->query('email'),
-                ],
-            ]);
-        })->name('password.reset');
     });
 
     Route::middleware('auth:sanctum')->group(function () {
@@ -36,6 +27,11 @@ Route::prefix('auth')->group(function () {
         Route::put('/change-password', [AuthController::class, 'changePassword'])->name('api.auth.change-password');
         Route::post('/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
         Route::post('/logout-all', [AuthController::class, 'logoutAll'])->name('api.auth.logout-all');
+
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('/email/send-otp', [AuthController::class, 'sendEmailVerificationOtp'])->name('api.auth.email.send-otp');
+            Route::post('/email/verify-otp', [AuthController::class, 'verifyEmailOtp'])->name('api.auth.email.verify-otp');
+        });
     });
 });
 

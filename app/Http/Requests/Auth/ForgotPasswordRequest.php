@@ -2,15 +2,15 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
-
-class ForgotPasswordRequest extends FormRequest
+class ForgotPasswordRequest extends BaseApiRequest
 {
-    public function authorize(): bool
+    protected function prepareForValidation(): void
     {
-        return true;
+        if ($this->filled('email')) {
+            $this->merge([
+                'email' => mb_strtolower(trim((string) $this->input('email'))),
+            ]);
+        }
     }
 
     /**
@@ -26,17 +26,8 @@ class ForgotPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required' => 'لازم تكتب الإيميل المسجل.',
-            'email.email' => 'صيغة الإيميل مش صح.',
+            'email.required' => __('api.validation.forgot_email_required'),
+            'email.email' => __('api.validation.email_invalid'),
         ];
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'success' => false,
-            'message' => 'في بيانات محتاجة مراجعة.',
-            'errors' => $validator->errors(),
-        ], 422));
     }
 }

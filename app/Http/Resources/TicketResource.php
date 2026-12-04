@@ -17,7 +17,9 @@ class TicketResource extends JsonResource
             'id' => $this->id,
             'ticket_number' => $this->ticket_number,
             'leg_type' => $this->leg_type,
-            'leg_label' => $this->leg_type === 'return' ? 'رحلة العودة' : 'رحلة الذهاب',
+            'leg_label' => $this->leg_type === 'return'
+                ? __('api.leg_labels.return')
+                : __('api.leg_labels.outbound'),
             'trip_id' => $this->trip_id,
             'trip_code' => $this->trip?->trip_code,
             'from_city' => $this->whenLoaded('fromCity', fn () => new CityResource($this->fromCity)),
@@ -31,8 +33,8 @@ class TicketResource extends JsonResource
             'boarding_status_label' => $this->boardingStatusLabel(),
             'boarded_at' => $this->boarded_at?->toISOString(),
             'departure_at' => $this->trip?->departure_at?->toISOString(),
-            'departure_time' => $this->trip?->departure_at ? BookingWindowService::formatArabicTime($this->trip->departure_at) : null,
-            'departure_date_formatted' => $this->trip?->departure_at ? BookingWindowService::formatArabicDate($this->trip->departure_at) : null,
+            'departure_time' => $this->trip?->departure_at ? BookingWindowService::formatLocalizedTime($this->trip->departure_at) : null,
+            'departure_date_formatted' => $this->trip?->departure_at ? BookingWindowService::formatLocalizedDate($this->trip->departure_at) : null,
             'bus_name' => $this->trip?->bus?->name,
         ];
     }

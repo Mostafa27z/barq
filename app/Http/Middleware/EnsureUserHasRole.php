@@ -21,7 +21,7 @@ class EnsureUserHasRole
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'لازم تسجل دخول الأول.',
+                    'message' => __('api.unauthenticated'),
                 ], 401);
             }
 
@@ -32,14 +32,14 @@ class EnsureUserHasRole
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'الحساب ده موقوف حالياً، تواصل مع الإدارة.',
+                    'message' => __('api.account_inactive_admin'),
                 ], 403);
             }
 
             auth()->logout();
 
             return redirect()->route('login')->withErrors([
-                'login' => 'الحساب ده موقوف حالياً، تواصل مع الإدارة.',
+                'login' => __('api.account_inactive_admin'),
             ]);
         }
 
@@ -47,7 +47,7 @@ class EnsureUserHasRole
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'معندكش صلاحية تدخل على الجزء ده.',
+                    'message' => __('api.forbidden'),
                 ], 403);
             }
 

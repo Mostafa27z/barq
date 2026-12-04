@@ -52,12 +52,16 @@ class Booking extends Model
 
     public function tripTypeLabel(): string
     {
-        return $this->trip_type === self::TYPE_ROUND_TRIP ? 'ذهاب وعودة' : 'ذهاب بس';
+        return $this->trip_type === self::TYPE_ROUND_TRIP
+            ? __('api.trip_types.round_trip')
+            : __('api.trip_types.one_way');
     }
 
     public function statusLabel(): string
     {
-        return $this->status === self::STATUS_CONFIRMED ? 'مؤكد' : 'ملغي';
+        return $this->status === self::STATUS_CONFIRMED
+            ? __('api.booking_statuses.confirmed')
+            : __('api.booking_statuses.cancelled');
     }
 
     public function client(): BelongsTo

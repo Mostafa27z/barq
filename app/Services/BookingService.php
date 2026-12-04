@@ -33,7 +33,7 @@ class BookingService
     ): array {
         if ($fromCityId === $toCityId) {
             throw ValidationException::withMessages([
-                'to_city_id' => ['لازم تختار محافظة وصول مختلفة عن محافظة القيام.'],
+                'to_city_id' => [__('api.bookings.same_city')],
             ]);
         }
 
@@ -42,13 +42,13 @@ class BookingService
 
         if (! $fromCity) {
             throw ValidationException::withMessages([
-                'from_city_id' => ['محافظة القيام مش متاحة حالياً في النظام.'],
+                'from_city_id' => [__('api.bookings.from_city_unavailable')],
             ]);
         }
 
         if (! $toCity) {
             throw ValidationException::withMessages([
-                'to_city_id' => ['محافظة الوصول مش متاحة حالياً في النظام.'],
+                'to_city_id' => [__('api.bookings.to_city_unavailable')],
             ]);
         }
 
@@ -57,7 +57,7 @@ class BookingService
         if ($tripType === Booking::TYPE_ROUND_TRIP) {
             if (! $returnDate) {
                 throw ValidationException::withMessages([
-                    'return_date' => ['لازم تختار ميعاد العودة في حجز الذهاب والعودة.'],
+                    'return_date' => [__('api.bookings.return_date_required')],
                 ]);
             }
 
@@ -65,7 +65,7 @@ class BookingService
 
             if (Carbon::parse($returnDate)->lt(Carbon::parse($date))) {
                 throw ValidationException::withMessages([
-                    'return_date' => ['تاريخ العودة مينفعش يكون قبل تاريخ الذهاب.'],
+                    'return_date' => [__('api.bookings.return_before_outbound_date')],
                 ]);
             }
         }
@@ -145,7 +145,7 @@ class BookingService
 
         if (empty($outboundSeats)) {
             throw ValidationException::withMessages([
-                'outbound_seats' => ['لازم تختار مقعد واحد على الأقل لرحلة الذهاب.'],
+                'outbound_seats' => [__('api.bookings.outbound_seat_required')],
             ]);
         }
 
@@ -158,13 +158,13 @@ class BookingService
 
             if (empty($payload['return_trip_id'])) {
                 throw ValidationException::withMessages([
-                    'return_trip_id' => ['لازم تختار رحلة العودة.'],
+                    'return_trip_id' => [__('api.bookings.return_trip_required')],
                 ]);
             }
 
             if (count($returnSeats) !== count($outboundSeats)) {
                 throw ValidationException::withMessages([
-                    'return_seats' => ['عدد المقاعد في رحلة العودة لازم يساوي عدد المقاعد في الذهاب.'],
+                    'return_seats' => [__('api.bookings.seats_count_mismatch')],
                 ]);
             }
         }
@@ -192,13 +192,13 @@ class BookingService
                     || $returnTrip->to_city_id !== $outboundTrip->from_city_id
                 ) {
                     throw ValidationException::withMessages([
-                        'return_trip_id' => ['رحلة العودة لازم تكون في الاتجاه العكسي لنفس المدينتين.'],
+                        'return_trip_id' => [__('api.bookings.return_wrong_direction')],
                     ]);
                 }
 
                 if ($returnTrip->departure_at->lte($outboundTrip->departure_at)) {
                     throw ValidationException::withMessages([
-                        'return_trip_id' => ['ميعاد رحلة العودة لازم يكون بعد ميعاد رحلة الذهاب.'],
+                        'return_trip_id' => [__('api.bookings.return_before_outbound_time')],
                     ]);
                 }
 
@@ -310,14 +310,14 @@ class BookingService
 
             if ($locked->status === Booking::STATUS_CANCELLED) {
                 throw ValidationException::withMessages([
-                    'booking' => ['الحجز ده ملغي بالفعل قبل كده.'],
+                    'booking' => [__('api.bookings.already_cancelled')],
                 ]);
             }
 
             if ($actor->role === User::ROLE_CLIENT) {
                 if ($locked->outboundTrip->departure_at->lte(now())) {
                     throw ValidationException::withMessages([
-                        'booking' => ['مينفعش تلغي الحجز بعد ما الأتوبيس اتحرك.'],
+                        'booking' => [__('api.bookings.cannot_cancel_after_departure')],
                     ]);
                 }
 
@@ -326,7 +326,7 @@ class BookingService
                 );
                 if ($hasBoarded) {
                     throw ValidationException::withMessages([
-                        'booking' => ['مينفعش تلغي حجز تم مسح تذكرته وصعود الراكب.'],
+                        'booking' => [__('api.bookings.cannot_cancel_boarded')],
                     ]);
                 }
             }
@@ -383,19 +383,19 @@ class BookingService
     {
         if (! $trip->fromCity?->is_active || ! $trip->toCity?->is_active) {
             throw ValidationException::withMessages([
-                $field => ['المدينة دي متوقفة عن الحجز حالياً.'],
+                $field => [__('api.bookings.city_inactive')],
             ]);
         }
 
         if (! $trip->bus?->is_active) {
             throw ValidationException::withMessages([
-                $field => ['الأتوبيس المخصص للرحلة دي غير متاح حالياً.'],
+                $field => [__('api.bookings.bus_unavailable')],
             ]);
         }
 
         if (! in_array($trip->status, [Trip::STATUS_SCHEDULED, Trip::STATUS_BOARDING], true)) {
             throw ValidationException::withMessages([
-                $field => ['الرحلة دي مش متاحة للحجز حالياً.'],
+                $field => [__('api.bookings.trip_not_bookable')],
             ]);
         }
 
@@ -403,7 +403,7 @@ class BookingService
 
         if ($trip->departure_at->lte(now())) {
             throw ValidationException::withMessages([
-                $field => ['ميعاد قيام الرحلة دي فات بالفعل.'],
+                $field => [__('api.bookings.trip_departed')],
             ]);
         }
     }
@@ -418,7 +418,7 @@ class BookingService
         foreach ($seats as $seatNo) {
             if (! in_array($seatNo, $validSeats, true)) {
                 throw ValidationException::withMessages([
-                    $field => ["المقعد رقم {$seatNo} مش موجود في خريطة الأتوبيس ده."],
+                    $field => [__('api.bookings.seat_invalid', ['seat' => $seatNo])],
                 ]);
             }
         }
@@ -432,9 +432,10 @@ class BookingService
             ->all();
 
         if (! empty($taken)) {
-            $list = implode('، ', $taken);
+            $separator = app()->getLocale() === 'en' ? ', ' : '، ';
+            $list = implode($separator, $taken);
             throw ValidationException::withMessages([
-                $field => ["المقاعد ({$list}) محجوزة بالفعل، اختار مقاعد تانية."],
+                $field => [__('api.bookings.seats_taken', ['seats' => $list])],
             ]);
         }
     }

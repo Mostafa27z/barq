@@ -46,11 +46,11 @@ class Trip extends Model
     public static function statusLabels(): array
     {
         return [
-            self::STATUS_SCHEDULED => 'مجدولة',
-            self::STATUS_BOARDING => 'جاري الصعود',
-            self::STATUS_DEPARTED => 'اتحركت',
-            self::STATUS_ARRIVED => 'وصلت بالسلامة',
-            self::STATUS_CANCELLED => 'ملغية',
+            self::STATUS_SCHEDULED => __('api.trip_statuses.scheduled'),
+            self::STATUS_BOARDING => __('api.trip_statuses.boarding'),
+            self::STATUS_DEPARTED => __('api.trip_statuses.departed'),
+            self::STATUS_ARRIVED => __('api.trip_statuses.arrived'),
+            self::STATUS_CANCELLED => __('api.trip_statuses.cancelled'),
         ];
     }
 

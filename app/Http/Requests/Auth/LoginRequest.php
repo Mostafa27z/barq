@@ -2,17 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
-
-class LoginRequest extends FormRequest
+class LoginRequest extends BaseApiRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     protected function prepareForValidation(): void
     {
         if (! $this->filled('login')) {
@@ -37,17 +28,8 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'login.required' => 'لازم تكتب رقم الموبايل أو الإيميل.',
-            'password.required' => 'لازم تكتب كلمة السر.',
+            'login.required' => __('api.validation.login_required'),
+            'password.required' => __('api.validation.password_required'),
         ];
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'success' => false,
-            'message' => 'في بيانات محتاجة مراجعة.',
-            'errors' => $validator->errors(),
-        ], 422));
     }
 }

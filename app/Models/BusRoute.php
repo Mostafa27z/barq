@@ -60,6 +60,18 @@ class BusRoute extends Model
         $hours = intdiv($this->duration_minutes, 60);
         $mins = $this->duration_minutes % 60;
 
+        if (app()->getLocale() === 'en') {
+            if ($hours === 0) {
+                return "{$mins} min";
+            }
+
+            if ($mins === 0) {
+                return $hours === 1 ? '1 hr' : "{$hours} hrs";
+            }
+
+            return "{$hours}h {$mins}m";
+        }
+
         if ($hours === 0) {
             return "{$mins} دقيقة";
         }

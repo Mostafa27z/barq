@@ -49,13 +49,13 @@ class SupervisorApiController extends Controller
 
                 return $resource;
             }),
-        ], 'تم جلب رحلات المشرف بنجاح.');
+        ], __('api.supervisor.trips_fetched'));
     }
 
     public function showTrip(Request $request, Trip $trip): JsonResponse
     {
         if ($trip->supervisor_id !== $request->user()->id) {
-            return $this->errorResponse('الرحلة دي مش تابعة لإشرافك.', 403);
+            return $this->errorResponse(__('api.supervisor.trip_unauthorized'), 403);
         }
 
         $trip->load(['fromCity', 'toCity', 'bus', 'busRoute', 'driver', 'supervisor']);
@@ -78,7 +78,7 @@ class SupervisorApiController extends Controller
                 'boarded_count' => $tickets->where('boarding_status', Ticket::BOARDING_BOARDED)->count(),
                 'pending_count' => $tickets->where('boarding_status', Ticket::BOARDING_PENDING)->count(),
             ],
-        ], 'تم جلب كشف ركاب الرحلة بنجاح.');
+        ], __('api.supervisor.manifest_fetched'));
     }
 
     public function scanTicket(Request $request): JsonResponse
@@ -90,7 +90,7 @@ class SupervisorApiController extends Controller
         ]);
 
         if (empty($validated['qr_token']) && empty($validated['ticket_number'])) {
-            return $this->errorResponse('لازم تبعت كود الـ QR أو رقم التذكرة.', 422);
+            return $this->errorResponse(__('api.supervisor.qr_or_ticket_required'), 422);
         }
 
         return DB::transaction(function () use ($request, $validated) {
@@ -106,23 +106,23 @@ class SupervisorApiController extends Controller
             $ticket = $query->first();
 
             if (! $ticket) {
-                return $this->errorResponse('التذكرة دي مش موجودة في النظام.', 404);
+                return $this->errorResponse(__('api.supervisor.ticket_not_found'), 404);
             }
 
             if ($ticket->trip->supervisor_id !== $request->user()->id) {
-                return $this->errorResponse('التذكرة دي مش تابعة لرحلة من رحلاتك.', 403);
+                return $this->errorResponse(__('api.supervisor.ticket_unauthorized'), 403);
             }
 
             if (! empty($validated['trip_id']) && (int) $validated['trip_id'] !== $ticket->trip_id) {
-                return $this->errorResponse('التذكرة دي بتاعة رحلة تانية مش الرحلة دي.', 422);
+                return $this->errorResponse(__('api.supervisor.ticket_wrong_trip'), 422);
             }
 
             if ($ticket->boarding_status === Ticket::BOARDING_CANCELLED || $ticket->is_active_seat !== 1) {
-                return $this->errorResponse('التذكرة دي ملغية ومينفعش تستخدمها.', 422);
+                return $this->errorResponse(__('api.supervisor.ticket_cancelled'), 422);
             }
 
             if ($ticket->boarding_status === Ticket::BOARDING_BOARDED) {
-                return $this->errorResponse('التذكرة دي اتعملها مسح قبل كده والراكب طلع الأتوبيس.', 422);
+                return $this->errorResponse(__('api.supervisor.ticket_already_boarded'), 422);
             }
 
             $ticket->update([
@@ -133,21 +133,21 @@ class SupervisorApiController extends Controller
 
             return $this->successResponse([
                 'ticket' => new TicketResource($ticket->fresh(['fromCity', 'toCity', 'trip.bus'])),
-            ], "تم تسجيل صعود الراكب على المقعد {$ticket->seat_no} بنجاح.");
+            ], __('api.supervisor.passenger_boarded', ['seat' => $ticket->seat_no]));
         });
     }
 
     public function updateTripStatus(Request $request, Trip $trip): JsonResponse
     {
         if ($trip->supervisor_id !== $request->user()->id) {
-            return $this->errorResponse('الرحلة دي مش تابعة لإشرافك.', 403);
+            return $this->errorResponse(__('api.supervisor.trip_unauthorized'), 403);
         }
 
         $validated = $request->validate([
             'status' => ['required', 'in:boarding,departed,arrived'],
         ], [
-            'status.required' => 'لازم تحدد حالة الرحلة الجديدة.',
-            'status.in' => 'حالة الرحلة لازم تكون: جاري الصعود أو اتحركت أو وصلت.',
+            'status.required' => __('api.validation.trip_status_required'),
+            'status.in' => __('api.validation.trip_status_in'),
         ]);
 
         $trip->update([
@@ -158,6 +158,6 @@ class SupervisorApiController extends Controller
 
         return $this->successResponse([
             'trip' => new TripResource($trip),
-        ], 'تم تحديث حالة الرحلة بنجاح.');
+        ], __('api.supervisor.trip_status_updated'));
     }
 }

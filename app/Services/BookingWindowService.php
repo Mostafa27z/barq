@@ -7,37 +7,6 @@ use Illuminate\Validation\ValidationException;
 
 class BookingWindowService
 {
-    private const DAY_NAMES = [
-        0 => 'الأحد',
-        1 => 'الاثنين',
-        2 => 'التلات',
-        3 => 'الأربع',
-        4 => 'الخميس',
-        5 => 'الجمعة',
-        6 => 'السبت',
-    ];
-
-    private const MONTH_NAMES = [
-        1 => 'يناير',
-        2 => 'فبراير',
-        3 => 'مارس',
-        4 => 'أبريل',
-        5 => 'مايو',
-        6 => 'يونيو',
-        7 => 'يوليو',
-        8 => 'أغسطس',
-        9 => 'سبتمبر',
-        10 => 'أكتوبر',
-        11 => 'نوفمبر',
-        12 => 'ديسمبر',
-    ];
-
-    private const RELATIVE_LABELS = [
-        0 => 'النهارده',
-        1 => 'بكره',
-        2 => 'بعد بكره',
-    ];
-
     /**
      * Return the strictly allowed 3 booking days: Today, Tomorrow, and Day+2.
      *
@@ -48,14 +17,18 @@ class BookingWindowService
         $today = Carbon::today();
         $dates = [];
 
+        $relativeLabels = trans('api.dates.relative');
+        $dayNames = trans('api.dates.days');
+        $monthNames = trans('api.dates.months');
+
         for ($offset = 0; $offset <= 2; $offset++) {
             $d = $today->copy()->addDays($offset);
             $dates[] = [
                 'date' => $d->toDateString(),
-                'label' => self::RELATIVE_LABELS[$offset],
-                'day_name' => self::DAY_NAMES[$d->dayOfWeek],
+                'label' => $relativeLabels[$offset] ?? '',
+                'day_name' => $dayNames[$d->dayOfWeek] ?? '',
                 'day_number' => $d->format('d'),
-                'month_name' => self::MONTH_NAMES[$d->month],
+                'month_name' => $monthNames[$d->month] ?? '',
             ];
         }
 
@@ -78,25 +51,42 @@ class BookingWindowService
     {
         if (! $this->isWithinWindow($date)) {
             throw ValidationException::withMessages([
-                $field => ['الحجز متاح للنهارده وبكره وبعد بكره بس (خلال 3 أيام).'],
+                $field => [__('api.bookings.window_only_3_days')],
             ]);
         }
     }
 
-    public static function formatArabicDate(Carbon $date): string
+    public static function formatLocalizedDate(Carbon $date, ?string $locale = null): string
     {
-        $dayName = self::DAY_NAMES[$date->dayOfWeek] ?? '';
-        $monthName = self::MONTH_NAMES[$date->month] ?? '';
+        $locale ??= app()->getLocale();
+        $dayNames = trans('api.dates.days', [], $locale);
+        $monthNames = trans('api.dates.months', [], $locale);
+
+        $dayName = $dayNames[$date->dayOfWeek] ?? '';
+        $monthName = $monthNames[$date->month] ?? '';
 
         return "{$dayName} {$date->day} {$monthName} {$date->year}";
     }
 
-    public static function formatArabicTime(Carbon $date): string
+    public static function formatLocalizedTime(Carbon $date, ?string $locale = null): string
     {
+        $locale ??= app()->getLocale();
         $hour = (int) $date->format('g');
         $minute = $date->format('i');
-        $period = $date->format('A') === 'AM' ? 'ص' : 'م';
+        $period = $date->format('A') === 'AM'
+            ? trans('api.dates.am', [], $locale)
+            : trans('api.dates.pm', [], $locale);
 
         return "{$hour}:{$minute} {$period}";
+    }
+
+    public static function formatArabicDate(Carbon $date): string
+    {
+        return self::formatLocalizedDate($date, 'ar');
+    }
+
+    public static function formatArabicTime(Carbon $date): string
+    {
+        return self::formatLocalizedTime($date, 'ar');
     }
 }

@@ -367,4 +367,75 @@ class BusBookingSystemTest extends TestCase
         ]);
         $driverLogin->assertRedirect('/driver/trips');
     }
+
+    public function test_v1_endpoints_respect_lang_option_ar_and_en(): void
+    {
+        // Booking dates in English
+        $datesEn = $this->getJson('/api/v1/booking-dates?lang=en');
+        $datesEn->assertStatus(200)
+            ->assertHeader('Content-Language', 'en')
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.trips.booking_dates_fetched', [], 'en'),
+                'data' => [
+                    'dates' => [
+                        ['label' => 'Today'],
+                        ['label' => 'Tomorrow'],
+                        ['label' => 'Day After'],
+                    ],
+                ],
+            ]);
+
+        // Search validation error in English
+        $day3 = Carbon::today()->addDays(3)->toDateString();
+        $outsideEn = $this->getJson("/api/v1/trips/search?from_city_id={$this->cairo->id}&to_city_id={$this->alex->id}&date={$day3}&lang=en");
+        $outsideEn->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'message' => __('api.validation_error', [], 'en'),
+                'errors' => [
+                    'date' => [__('api.bookings.window_only_3_days', [], 'en')],
+                ],
+            ]);
+
+        // Client booking in English
+        $token = $this->client->createToken('flutter')->plainTextToken;
+        $bookEn = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/v1/client/bookings', [
+                'lang' => 'en',
+                'trip_type' => 'one_way',
+                'outbound_trip_id' => $this->outboundTrip->id,
+                'outbound_seats' => ['B4'],
+            ]);
+
+        $bookEn->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.bookings.created', [], 'en'),
+                'data' => [
+                    'booking' => [
+                        'trip_type_label' => 'One Way',
+                        'status_label' => 'Confirmed',
+                    ],
+                ],
+            ]);
+
+        // Missing booking 404 in English
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/v1/client/bookings/BRQ-NOTFOUND?lang=en')
+            ->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'message' => __('api.not_found', [], 'en'),
+            ]);
+
+        // Default (no lang) remains Arabic
+        $citiesAr = $this->getJson('/api/v1/cities');
+        $citiesAr->assertStatus(200)
+            ->assertHeader('Content-Language', 'ar')
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.trips.cities_fetched', [], 'ar'),
+            ]);
+    }
 }

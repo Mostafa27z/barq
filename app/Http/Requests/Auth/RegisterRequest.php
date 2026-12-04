@@ -2,16 +2,17 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rules\Password;
 
-class RegisterRequest extends FormRequest
+class RegisterRequest extends BaseApiRequest
 {
-    public function authorize(): bool
+    protected function prepareForValidation(): void
     {
-        return true;
+        if ($this->filled('email')) {
+            $this->merge([
+                'email' => mb_strtolower(trim((string) $this->input('email'))),
+            ]);
+        }
     }
 
     /**
@@ -32,22 +33,13 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required' => 'لازم تكتب اسمك بالكامل.',
-            'phone.required' => 'رقم الموبايل مطلوب للتسجيل.',
-            'phone.unique' => 'رقم الموبايل ده مسجل قبل كده.',
-            'email.email' => 'صيغة الإيميل مش صح.',
-            'email.unique' => 'الإيميل ده مسجل قبل كده.',
-            'password.required' => 'لازم تكتب كلمة السر.',
-            'password.confirmed' => 'تأكيد كلمة السر مش متطابق.',
+            'name.required' => __('api.validation.name_required'),
+            'phone.required' => __('api.validation.phone_required'),
+            'phone.unique' => __('api.validation.phone_unique'),
+            'email.email' => __('api.validation.email_invalid'),
+            'email.unique' => __('api.validation.email_unique'),
+            'password.required' => __('api.validation.password_required'),
+            'password.confirmed' => __('api.validation.password_confirmed'),
         ];
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'success' => false,
-            'message' => 'في بيانات محتاجة مراجعة.',
-            'errors' => $validator->errors(),
-        ], 422));
     }
 }

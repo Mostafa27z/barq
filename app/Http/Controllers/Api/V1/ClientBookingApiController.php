@@ -40,7 +40,7 @@ class ClientBookingApiController extends Controller
 
         return $this->successResponse([
             'bookings' => BookingResource::collection($bookings),
-        ], 'تم جلب حجوزاتك بنجاح.');
+        ], __('api.bookings.list_fetched'));
     }
 
     public function store(Request $request): JsonResponse
@@ -59,19 +59,19 @@ class ClientBookingApiController extends Controller
             'passenger_phone' => ['nullable', 'string', 'min:10', 'max:20'],
             'payment_method' => ['nullable', 'in:mock_card,mock_wallet,cash'],
         ], [
-            'trip_type.required' => 'لازم تحدد نوع الرحلة (ذهاب بس أو ذهاب وعودة).',
-            'trip_type.in' => 'نوع الرحلة غير صحيح.',
-            'outbound_trip_id.required' => 'لازم تختار رحلة الذهاب.',
-            'outbound_trip_id.exists' => 'رحلة الذهاب المختارة مش موجودة.',
-            'return_trip_id.exists' => 'رحلة العودة المختارة مش موجودة.',
-            'payment_method.in' => 'طريقة الدفع غير مدعومة.',
+            'trip_type.required' => __('api.validation.trip_type_required'),
+            'trip_type.in' => __('api.validation.trip_type_invalid'),
+            'outbound_trip_id.required' => __('api.validation.outbound_trip_required'),
+            'outbound_trip_id.exists' => __('api.validation.outbound_trip_exists'),
+            'return_trip_id.exists' => __('api.validation.return_trip_exists'),
+            'payment_method.in' => __('api.validation.payment_method_in'),
         ]);
 
         $booking = $this->bookingService->createBooking($validated, $request->user(), 'mobile_app');
 
         return $this->successResponse([
             'booking' => new BookingResource($booking),
-        ], 'تم تأكيد الحجز بنجاح، رحلة سعيدة.', 201);
+        ], __('api.bookings.created'), 201);
     }
 
     public function show(Request $request, string $bookingReference): JsonResponse
@@ -96,7 +96,7 @@ class ClientBookingApiController extends Controller
 
         return $this->successResponse([
             'booking' => new BookingResource($booking),
-        ], 'تم جلب تفاصيل الحجز.');
+        ], __('api.bookings.details_fetched'));
     }
 
     public function cancel(Request $request, string $bookingReference): JsonResponse
@@ -113,11 +113,11 @@ class ClientBookingApiController extends Controller
         $updated = $this->bookingService->cancelBooking(
             $booking,
             $request->user(),
-            $validated['reason'] ?? 'إلغاء من العميل عبر التطبيق',
+            $validated['reason'] ?? __('api.bookings.client_cancel_reason'),
         );
 
         return $this->successResponse([
             'booking' => new BookingResource($updated),
-        ], 'تم إلغاء الحجز واسترداد المبلغ بنجاح.');
+        ], __('api.bookings.cancelled'));
     }
 }

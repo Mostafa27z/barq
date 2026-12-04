@@ -81,11 +81,11 @@ class User extends Authenticatable
     public static function roleLabels(): array
     {
         return [
-            self::ROLE_ADMIN => 'مدير النظام',
-            self::ROLE_CUSTOMER_SERVICE => 'خدمة العملاء',
-            self::ROLE_DRIVER => 'سواق',
-            self::ROLE_SUPERVISOR => 'مشرف الرحلة',
-            self::ROLE_CLIENT => 'عميل',
+            self::ROLE_ADMIN => __('api.roles.admin'),
+            self::ROLE_CUSTOMER_SERVICE => __('api.roles.customer_service'),
+            self::ROLE_DRIVER => __('api.roles.driver'),
+            self::ROLE_SUPERVISOR => __('api.roles.supervisor'),
+            self::ROLE_CLIENT => __('api.roles.client'),
         ];
     }
 
@@ -102,6 +102,11 @@ class User extends Authenticatable
     public function isMobileAllowed(): bool
     {
         return in_array($this->role, self::MOBILE_ROLES, true);
+    }
+
+    public function hasVerifiedEmail(): bool
+    {
+        return ! is_null($this->email_verified_at);
     }
 
     public function driverTrips(): HasMany

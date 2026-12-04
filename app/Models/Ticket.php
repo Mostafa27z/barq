@@ -48,10 +48,10 @@ class Ticket extends Model
     public function boardingStatusLabel(): string
     {
         return match ($this->boarding_status) {
-            self::BOARDING_PENDING => 'في انتظار الركوب',
-            self::BOARDING_BOARDED => 'ركب الأتوبيس',
-            self::BOARDING_NO_SHOW => 'مخضرش',
-            self::BOARDING_CANCELLED => 'ملغية',
+            self::BOARDING_PENDING => __('api.boarding_statuses.pending'),
+            self::BOARDING_BOARDED => __('api.boarding_statuses.boarded'),
+            self::BOARDING_NO_SHOW => __('api.boarding_statuses.no_show'),
+            self::BOARDING_CANCELLED => __('api.boarding_statuses.cancelled'),
             default => $this->boarding_status,
         };
     }

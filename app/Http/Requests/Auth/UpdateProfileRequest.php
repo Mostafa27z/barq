@@ -2,16 +2,17 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 
-class UpdateProfileRequest extends FormRequest
+class UpdateProfileRequest extends BaseApiRequest
 {
-    public function authorize(): bool
+    protected function prepareForValidation(): void
     {
-        return true;
+        if ($this->filled('email')) {
+            $this->merge([
+                'email' => mb_strtolower(trim((string) $this->input('email'))),
+            ]);
+        }
     }
 
     /**
@@ -43,20 +44,11 @@ class UpdateProfileRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required' => 'الاسم مطلوب.',
-            'phone.required' => 'رقم الموبايل مطلوب.',
-            'phone.unique' => 'رقم الموبايل ده مستخدم في حساب تاني.',
-            'email.email' => 'صيغة الإيميل مش صح.',
-            'email.unique' => 'الإيميل ده مستخدم في حساب تاني.',
+            'name.required' => __('api.validation.profile_name_required'),
+            'phone.required' => __('api.validation.profile_phone_required'),
+            'phone.unique' => __('api.validation.profile_phone_unique'),
+            'email.email' => __('api.validation.email_invalid'),
+            'email.unique' => __('api.validation.profile_email_unique'),
         ];
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'success' => false,
-            'message' => 'في بيانات محتاجة مراجعة.',
-            'errors' => $validator->errors(),
-        ], 422));
     }
 }

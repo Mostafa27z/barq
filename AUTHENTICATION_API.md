@@ -6,9 +6,10 @@
 
 ## الإعدادات الأساسية والهيدرز
 
-- **الرابط الأساسي (Base URL):** `http://localhost:8000/api`
+- **الرابط الأساسي (Base URL):** `https://favored-lightpink-curlew-28.hostingersite.com/api`
 - **رقم الموبايل:** إجباري وفريد لكل مستخدم في النظام.
 - **الإيميل:** اختياري (يمكن تسجيل الدخول برقم الموبايل أو الإيميل المسجل).
+- **اختيار اللغة (`lang`):** كل نقاط الـ API بتستقبل خيار `lang` بالقيمة `ar` (الافتراضي) أو `en` (سواء في Query String مثل `?lang=en` أو جوه JSON Body أو في هيدر `X-Lang`)، وبناءً عليه كل رسائل النجاح والأخطاء والإيميلات بترجع بنفس اللغة.
 
 ### الهيدرز المطلوبة
 | الهيدر | القيمة | الوصف |
@@ -16,6 +17,27 @@
 | `Accept` | `application/json` | إجباري عشان كل الردود ترجع JSON |
 | `Content-Type` | `application/json` | إجباري للطلبات اللي فيها بيانات JSON |
 | `Authorization` | `Bearer <your_token>` | مطلوب لكل الروابط المحمية |
+| `X-Lang` | `ar` أو `en` | اختياري لتحديد اللغة (بديل لإرسال `lang`) |
+
+---
+
+## ما تم تغييره وتحديثه في نظام المصادقة
+
+تم تطوير ملف المصادقة ليتوافق مع نظام شركة **برق للنقل الجماعي**:
+
+1. **إضافة نظام الأدوار والصلاحيات (`role` و `role_label`):**
+   - كل مستخدم أصبح له دور محدد يرجع في بياناته (`client`: عميل، `supervisor`: مشرف رحلة، `driver`: سواق، `customer_service`: خدمة العملاء، `admin`: مدير النظام).
+   - التسجيل الذاتي عبر `/api/auth/register` ينشئ حساب بدور `client` تلقائياً، بينما بقية الأدوار تُدار من لوحة تحكم الأدمن.
+   - واجهات تطبيق العميل (`/api/v1/client/*`) مقيدة بدور `client` فقط، وواجهات تطبيق المشرف (`/api/v1/supervisor/*`) مقيدة بدور `supervisor` فقط.
+2. **رقم الموبايل إجباري والإيميل اختياري:**
+   - أصبح `phone` حقلاً أساسياً وفريداً عند التسجيل وتحديث الحساب، بينما أصبح `email` اختيارياً (`nullable`).
+3. **تسجيل الدخول المزدوج (بالموبايل أو الإيميل):**
+   - نقطة `/api/auth/login` تستقبل حقل `login` (أو تقبل `phone` أو `email` مباشرة) وتتحقق تلقائياً من المطابقة مع رقم الموبايل أو الإيميل غير الفارغ.
+4. **حالة تفعيل الحساب (`is_active`) والرقم القومي (`national_id`):**
+   - تم إضافة `national_id` (اختياري) و`is_active` لبيانات المستخدم.
+   - في حالة إيقاف الحساب من الإدارة (`is_active = false`)، يُمنع تسجيل الدخول ويرجع رد `403 Forbidden`.
+5. **تحديث اللغة والردود:**
+   - تحويل كل رسائل النجاح والتحقق والأخطاء إلى العامية المصرية الواضحة مع الحفاظ على هيكل الاستجابة الموحد `{ success, message, data, errors }`.
 
 ---
 
@@ -43,7 +65,7 @@
 }
 ```
 
-### 3. خطأ تسجيل الدخول (401)
+### 3. خطأ تسجيل الدخول (401) أو الحساب الموقوف (403)
 ```json
 {
   "success": false,
@@ -59,13 +81,16 @@
 |---|---|---|---|
 | `POST` | `/api/auth/register` | لا | تسجيل حساب عميل جديد واستلام التوكن |
 | `POST` | `/api/auth/login` | لا | تسجيل الدخول بالموبايل أو الإيميل |
-| `GET` | `/api/auth/me` | نعم | جلب بيانات الحساب الحالي |
+| `GET` | `/api/auth/me` | نعم | جلب بيانات الحساب الحالي (شامل الدور وحالة التفعيل) |
 | `PUT` | `/api/auth/profile` | نعم | تحديث الاسم أو الموبايل أو الإيميل |
 | `PUT` | `/api/auth/change-password` | نعم | تغيير كلمة السر |
 | `POST` | `/api/auth/logout` | نعم | تسجيل الخروج من الجهاز الحالي |
 | `POST` | `/api/auth/logout-all` | نعم | تسجيل الخروج من كل الأجهزة |
-| `POST` | `/api/auth/forgot-password` | لا | إرسال رابط استرجاع كلمة السر على الإيميل |
-| `POST` | `/api/auth/reset-password` | لا | تعيين كلمة سر جديدة بكود الاسترجاع |
+| `POST` | `/api/auth/email/send-otp` | نعم | إرسال أو إعادة إرسال كود تأكيد الإيميل (OTP) |
+| `POST` | `/api/auth/email/verify-otp` | نعم | تأكيد البريد الإلكتروني بكود OTP من 6 أرقام |
+| `POST` | `/api/auth/forgot-password` | لا | إرسال كود استرجاع كلمة السر (OTP) على الإيميل |
+| `POST` | `/api/auth/verify-reset-otp` | لا | التحقق من صحة كود استرجاع كلمة السر قبل التغيير |
+| `POST` | `/api/auth/reset-password` | لا | تعيين كلمة سر جديدة بكود OTP |
 
 ---
 
@@ -88,7 +113,7 @@
 
 #### مثال طلب
 ```bash
-curl -X POST "http://localhost:8000/api/auth/register" \
+curl -X POST "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/register" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
@@ -115,7 +140,10 @@ curl -X POST "http://localhost:8000/api/auth/register" \
       "role": "client",
       "role_label": "عميل",
       "national_id": null,
-      "is_active": true
+      "is_active": true,
+      "email_verified_at": null,
+      "created_at": "2026-11-29T12:00:00.000000Z",
+      "updated_at": "2026-11-29T12:00:00.000000Z"
     },
     "token": "1|raC6y5Y9PjN7VvEa1t4gD7nK...",
     "token_type": "Bearer"
@@ -127,7 +155,7 @@ curl -X POST "http://localhost:8000/api/auth/register" \
 
 ### 2. تسجيل الدخول (`POST /api/auth/login`)
 
-يقبل رقم الموبايل أو الإيميل في حقل `login` (كما يدعم إرسال `phone` أو `email` مباشرة).
+يقبل رقم الموبايل أو الإيميل في حقل `login` (كما يدعم إرسال `phone` أو `email` مباشرة). يُستخدم لكل من تطبيق العميل (`client`) وتطبيق المشرف (`supervisor`).
 
 #### الحقول المطلوبة
 | الحقل | النوع | مطلوب | الوصف |
@@ -138,7 +166,7 @@ curl -X POST "http://localhost:8000/api/auth/register" \
 
 #### مثال طلب برقم الموبايل
 ```bash
-curl -X POST "http://localhost:8000/api/auth/login" \
+curl -X POST "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/login" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
@@ -148,12 +176,37 @@ curl -X POST "http://localhost:8000/api/auth/login" \
   }'
 ```
 
+#### مثال الرد (`200 OK`)
+```json
+{
+  "success": true,
+  "message": "تم تسجيل الدخول بنجاح.",
+  "data": {
+    "user": {
+      "id": 7,
+      "name": "يوسف إبراهيم",
+      "phone": "01000000007",
+      "email": "client1@barq.eg",
+      "role": "client",
+      "role_label": "عميل",
+      "national_id": null,
+      "is_active": true,
+      "email_verified_at": null,
+      "created_at": "2026-11-29T12:00:00.000000Z",
+      "updated_at": "2026-11-29T12:00:00.000000Z"
+    },
+    "token": "2|abc123...",
+    "token_type": "Bearer"
+  }
+}
+```
+
 ---
 
 ### 3. بيانات الحساب (`GET /api/auth/me`)
 
 ```bash
-curl -X GET "http://localhost:8000/api/auth/me" \
+curl -X GET "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/me" \
   -H "Accept: application/json" \
   -H "Authorization: Bearer <TOKEN>"
 ```
@@ -165,8 +218,8 @@ curl -X GET "http://localhost:8000/api/auth/me" \
 | الحقل | النوع | مطلوب |
 |---|---|---|
 | `name` | string | نعم |
-| `phone` | string | نعم |
-| `email` | string | لا |
+| `phone` | string | نعم (فريد، مع استثناء الحساب الحالي) |
+| `email` | string | لا (فريد لو اتكتب، مع استثناء الحساب الحالي) |
 
 ---
 
@@ -182,12 +235,50 @@ curl -X GET "http://localhost:8000/api/auth/me" \
 
 ### 6. تسجيل الخروج (`POST /api/auth/logout` و `POST /api/auth/logout-all`)
 
-- `/api/auth/logout`: يبطل توكن الجهاز الحالي فقط.
-- `/api/auth/logout-all`: يبطل كل التوكنات على جميع الأجهزة.
+- `https://favored-lightpink-curlew-28.hostingersite.com/api/auth/logout`: يبطل توكن الجهاز الحالي فقط.
+- `https://favored-lightpink-curlew-28.hostingersite.com/api/auth/logout-all`: يبطل كل التوكنات على جميع الأجهزة.
 
 ---
 
-### 7. استرجاع كلمة السر (`POST /api/auth/forgot-password` و `POST /api/auth/reset-password`)
+### 7. تأكيد البريد الإلكتروني بكود OTP
 
-1. أرسل `{"email": "user@example.com"}` إلى `/api/auth/forgot-password`.
-2. أرسل `{"token": "...", "email": "user@example.com", "password": "...", "password_confirmation": "..."}` إلى `/api/auth/reset-password`.
+> عند التسجيل بإيميل، بيتم إرسال كود OTP مكون من 6 أرقام تلقائياً (صالح لمدة 10 دقائق، وبحد أقصى 5 محاولات خاطئة، وفترة انتظار 60 ثانية بين كل طلب إعادة إرسال). وعند تغيير الإيميل من `/api/auth/profile` يتم إعادة تعيين `email_verified_at` إلى `null`.
+
+#### أ. إرسال / إعادة إرسال كود التأكيد (`POST /api/auth/email/send-otp`)
+- يتطلب `Authorization: Bearer <TOKEN>`.
+- لا يحتاج حقول في الطلب (يُرسل الكود على إيميل الحساب المسجل).
+
+```json
+{
+  "success": true,
+  "message": "بعتنالك كود تأكيد الإيميل على بريدك الإلكتروني.",
+  "data": {
+    "expires_in_minutes": 10
+  }
+}
+```
+
+#### ب. تأكيد الإيميل (`POST /api/auth/email/verify-otp`)
+- يتطلب `Authorization: Bearer <TOKEN>`.
+
+| الحقل | النوع | مطلوب | الوصف |
+|---|---|---|---|
+| `otp` | string | نعم | كود التحقق المكون من 6 أرقام |
+
+```json
+{
+  "otp": "123456"
+}
+```
+
+---
+
+### 8. استرجاع كلمة السر بكود OTP
+
+1. **إرسال الكود (`POST /api/auth/forgot-password`):**
+   - أرسل `{"email": "user@example.com"}` لاستلام كود OTP من 6 أرقام على الإيميل (صالح لمدة 10 دقائق).
+2. **التحقق من الكود قبل إدخال كلمة السر الجديدة - اختياري (`POST /api/auth/verify-reset-otp`):**
+   - أرسل `{"email": "user@example.com", "otp": "123456"}` للتحقق من صحة الكود بدون استهلاكه.
+3. **تعيين كلمة السر الجديدة (`POST /api/auth/reset-password`):**
+   - أرسل `{"email": "user@example.com", "otp": "123456", "password": "...", "password_confirmation": "..."}`.
+   - بعد تغيير كلمة السر بنجاح يتم إبطال كل التوكنات السابقة للحساب.

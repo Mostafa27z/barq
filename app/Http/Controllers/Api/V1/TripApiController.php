@@ -32,7 +32,7 @@ class TripApiController extends Controller
 
         return $this->successResponse([
             'cities' => CityResource::collection($cities),
-        ], 'تم جلب قائمة المدن المتاحة بنجاح.');
+        ], __('api.trips.cities_fetched'));
     }
 
     public function bookingDates(): JsonResponse
@@ -40,7 +40,7 @@ class TripApiController extends Controller
         return $this->successResponse([
             'dates' => $this->windowService->getAllowedDates(),
             'window_days' => 3,
-        ], 'المواعيد المتاحة للحجز (النهارده وبكره وبعد بكره).');
+        ], __('api.trips.booking_dates_fetched'));
     }
 
     public function search(Request $request): JsonResponse
@@ -52,10 +52,10 @@ class TripApiController extends Controller
             'trip_type' => ['nullable', 'in:one_way,round_trip'],
             'return_date' => ['nullable', 'date'],
         ], [
-            'from_city_id.required' => 'لازم تختار محافظة القيام.',
-            'to_city_id.required' => 'لازم تختار محافظة الوصول.',
-            'date.required' => 'لازم تختار تاريخ السفر.',
-            'trip_type.in' => 'نوع الرحلة لازم يكون ذهاب بس أو ذهاب وعودة.',
+            'from_city_id.required' => __('api.validation.from_city_required'),
+            'to_city_id.required' => __('api.validation.to_city_required'),
+            'date.required' => __('api.validation.date_required'),
+            'trip_type.in' => __('api.validation.trip_type_in'),
         ]);
 
         $tripType = $validated['trip_type'] ?? Booking::TYPE_ONE_WAY;
@@ -76,13 +76,13 @@ class TripApiController extends Controller
             'to_city' => new CityResource($result['to_city']),
             'outbound_trips' => TripResource::collection($result['outbound_trips']),
             'return_trips' => TripResource::collection($result['return_trips']),
-        ], 'نتائج البحث عن الرحلات.');
+        ], __('api.trips.search_results'));
     }
 
     public function seats(Trip $trip): JsonResponse
     {
         $seatsData = $this->bookingService->getTripSeats($trip);
 
-        return $this->successResponse($seatsData, 'تم جلب خريطة المقاعد بنجاح.');
+        return $this->successResponse($seatsData, __('api.trips.seats_fetched'));
     }
 }

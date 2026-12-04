@@ -2,16 +2,17 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rules\Password;
 
-class ResetPasswordRequest extends FormRequest
+class ResetPasswordRequest extends BaseApiRequest
 {
-    public function authorize(): bool
+    protected function prepareForValidation(): void
     {
-        return true;
+        if ($this->filled('email')) {
+            $this->merge([
+                'email' => mb_strtolower(trim((string) $this->input('email'))),
+            ]);
+        }
     }
 
     /**
@@ -20,8 +21,8 @@ class ResetPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string'],
             'email' => ['required', 'email:filter'],
+            'otp' => ['required', 'string', 'digits:6'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ];
     }
@@ -29,20 +30,13 @@ class ResetPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'token.required' => 'كود الاسترجاع مطلوب.',
-            'email.required' => 'الإيميل مطلوب.',
-            'email.email' => 'صيغة الإيميل مش صح.',
-            'password.required' => 'كلمة السر الجديدة مطلوبة.',
-            'password.confirmed' => 'تأكيد كلمة السر مش متطابق.',
+            'email.required' => __('api.validation.email_required'),
+            'email.email' => __('api.validation.email_invalid'),
+            'otp.required' => __('api.validation.otp_required'),
+            'otp.string' => __('api.validation.otp_string'),
+            'otp.digits' => __('api.validation.otp_digits'),
+            'password.required' => __('api.validation.new_password_required'),
+            'password.confirmed' => __('api.validation.password_confirmed'),
         ];
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'success' => false,
-            'message' => 'في بيانات محتاجة مراجعة.',
-            'errors' => $validator->errors(),
-        ], 422));
     }
 }
