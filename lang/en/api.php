@@ -69,15 +69,18 @@ return [
         'booking_dates_fetched' => 'Available booking dates (Today, Tomorrow, and Day+2).',
         'search_results' => 'Trip search results.',
         'seats_fetched' => 'Seat map retrieved successfully.',
+        'stops_fetched' => 'Trip stops retrieved successfully.',
     ],
 
     // Client Bookings
     'bookings' => [
         'list_fetched' => 'Your bookings retrieved successfully.',
+        'tickets_fetched' => 'Your tickets retrieved successfully.',
         'created' => 'Booking confirmed successfully. Have a pleasant trip!',
         'details_fetched' => 'Booking details retrieved successfully.',
         'cancelled' => 'Booking cancelled and amount refunded successfully.',
         'client_cancel_reason' => 'Cancelled by client via mobile app',
+        'invalid_boarding_stop' => 'The selected boarding stop does not belong to this trip.',
         'same_city' => 'Destination city must be different from the departure city.',
         'from_city_unavailable' => 'The selected departure city is currently unavailable.',
         'to_city_unavailable' => 'The selected destination city is currently unavailable.',
@@ -113,6 +116,10 @@ return [
         'ticket_already_boarded' => 'This ticket has already been scanned and the passenger boarded.',
         'passenger_boarded' => 'Passenger boarding recorded for seat :seat successfully.',
         'trip_status_updated' => 'Trip status updated successfully.',
+        'stops_fetched' => 'Trip stops retrieved successfully.',
+        'stop_not_in_trip' => 'This stop does not belong to the selected trip.',
+        'next_stop_updated' => 'Next stop updated successfully.',
+        'stop_arrived' => 'Arrival at stop recorded successfully.',
     ],
 
     // Labels & Dates

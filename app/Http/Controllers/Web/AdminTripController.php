@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Bus;
 use App\Models\BusRoute;
 use App\Models\Trip;
+use App\Models\TripStop;
 use App\Models\User;
 use App\Services\BookingWindowService;
 use Carbon\Carbon;
@@ -89,7 +90,7 @@ class AdminTripController extends Controller
             'departure_time.required' => 'ساعة القيام مطلوبة.',
         ]);
 
-        $route = BusRoute::findOrFail($validated['bus_route_id']);
+        $route = BusRoute::with(['fromCity', 'toCity'])->findOrFail($validated['bus_route_id']);
         $baseDate = Carbon::parse($validated['departure_date']);
         $daysToCreate = ! empty($validated['generate_for_3_days']) ? [0, 1, 2] : [0];
         $created = 0;
@@ -103,7 +104,7 @@ class AdminTripController extends Controller
 
             $arrivalAt = $departureAt->copy()->addMinutes($route->duration_minutes);
 
-            Trip::create([
+            $trip = Trip::create([
                 'trip_code' => 'TRP-' . $d->format('Ymd') . '-' . strtoupper(Str::random(4)),
                 'bus_route_id' => $route->id,
                 'from_city_id' => $route->from_city_id,
@@ -117,6 +118,27 @@ class AdminTripController extends Controller
                 'price' => $validated['price'] ?: $route->one_way_price,
                 'status' => Trip::STATUS_SCHEDULED,
             ]);
+
+            TripStop::create([
+                'trip_id' => $trip->id,
+                'order_number' => 1,
+                'title' => $route->fromCity?->station_name ?: $route->fromCity?->name,
+                'scheduled_at' => $departureAt,
+                'is_next_stop' => true,
+                'is_expanded_by_default' => true,
+                'theme_variant' => TripStop::THEME_TEAL,
+            ]);
+
+            TripStop::create([
+                'trip_id' => $trip->id,
+                'order_number' => 2,
+                'title' => $route->toCity?->station_name ?: $route->toCity?->name,
+                'scheduled_at' => $arrivalAt,
+                'is_next_stop' => false,
+                'is_expanded_by_default' => false,
+                'theme_variant' => TripStop::THEME_ROSE,
+            ]);
+
             $created++;
         }
 

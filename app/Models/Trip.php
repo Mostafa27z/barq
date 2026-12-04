@@ -98,4 +98,9 @@ class Trip extends Model
     {
         return $this->hasMany(Ticket::class)->where('is_active_seat', 1);
     }
+
+    public function stops(): HasMany
+    {
+        return $this->hasMany(TripStop::class)->orderBy('order_number');
+    }
 }

@@ -25,6 +25,7 @@ class Ticket extends Model
         'leg_type',
         'from_city_id',
         'to_city_id',
+        'boarding_stop_id',
         'passenger_name',
         'passenger_phone',
         'seat_no',
@@ -79,5 +80,10 @@ class Ticket extends Model
     public function checkedBySupervisor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'checked_by_supervisor_id');
+    }
+
+    public function boardingStop(): BelongsTo
+    {
+        return $this->belongsTo(TripStop::class, 'boarding_stop_id');
     }
 }

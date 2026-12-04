@@ -13,6 +13,8 @@ class Bus extends Model
 
     protected $fillable = [
         'name',
+        'company_name',
+        'seat_class',
         'plate_number',
         'total_seats',
         'columns_layout',

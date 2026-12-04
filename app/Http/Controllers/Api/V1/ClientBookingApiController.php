@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BookingResource;
+use App\Http\Resources\TicketResource;
 use App\Models\Booking;
+use App\Models\Ticket;
 use App\Services\BookingService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +36,8 @@ class ClientBookingApiController extends Controller
                 'tickets.fromCity',
                 'tickets.toCity',
                 'tickets.trip.bus',
+                'tickets.trip.busRoute',
+                'tickets.boardingStop',
             ])
             ->latest()
             ->get();
@@ -41,6 +45,25 @@ class ClientBookingApiController extends Controller
         return $this->successResponse([
             'bookings' => BookingResource::collection($bookings),
         ], __('api.bookings.list_fetched'));
+    }
+
+    public function tickets(Request $request): JsonResponse
+    {
+        $tickets = Ticket::query()
+            ->whereHas('booking', fn ($q) => $q->where('client_id', $request->user()->id))
+            ->with([
+                'fromCity',
+                'toCity',
+                'trip.bus',
+                'trip.busRoute',
+                'boardingStop',
+            ])
+            ->latest()
+            ->get();
+
+        return $this->successResponse([
+            'tickets' => TicketResource::collection($tickets),
+        ], __('api.bookings.tickets_fetched'));
     }
 
     public function store(Request $request): JsonResponse
@@ -51,10 +74,12 @@ class ClientBookingApiController extends Controller
             'outbound_seat' => ['nullable', 'string', 'max:10'],
             'outbound_seats' => ['nullable', 'array', 'min:1'],
             'outbound_seats.*' => ['string', 'max:10'],
+            'outbound_stop_id' => ['nullable', 'integer', 'exists:trip_stops,id'],
             'return_trip_id' => ['nullable', 'integer', 'exists:trips,id'],
             'return_seat' => ['nullable', 'string', 'max:10'],
             'return_seats' => ['nullable', 'array', 'min:1'],
             'return_seats.*' => ['string', 'max:10'],
+            'return_stop_id' => ['nullable', 'integer', 'exists:trip_stops,id'],
             'passenger_name' => ['nullable', 'string', 'max:255'],
             'passenger_phone' => ['nullable', 'string', 'min:10', 'max:20'],
             'payment_method' => ['nullable', 'in:mock_card,mock_wallet,cash'],
@@ -91,6 +116,8 @@ class ClientBookingApiController extends Controller
                 'tickets.fromCity',
                 'tickets.toCity',
                 'tickets.trip.bus',
+                'tickets.trip.busRoute',
+                'tickets.boardingStop',
             ])
             ->firstOrFail();
 

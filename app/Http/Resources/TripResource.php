@@ -27,6 +27,8 @@ class TripResource extends JsonResource
             'bus' => $this->whenLoaded('bus', fn () => [
                 'id' => $this->bus->id,
                 'name' => $this->bus->name,
+                'company_name' => $this->bus->company_name ?: __('api.email.brand_name'),
+                'seat_class' => $this->bus->seat_class ?: 'Standard',
                 'plate_number' => $this->bus->plate_number,
                 'total_seats' => $this->bus->total_seats,
                 'columns_layout' => $this->bus->columns_layout,
@@ -56,6 +58,7 @@ class TripResource extends JsonResource
                 'name' => $this->supervisor->name,
                 'phone' => $this->supervisor->phone,
             ] : null),
+            'stops' => $this->whenLoaded('stops', fn () => StopItemResource::collection($this->stops)),
         ];
     }
 }

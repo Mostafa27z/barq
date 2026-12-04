@@ -7,6 +7,7 @@ use App\Models\BusRoute;
 use App\Models\City;
 use App\Models\Ticket;
 use App\Models\Trip;
+use App\Models\TripStop;
 use App\Models\User;
 use App\Services\SeatLayoutService;
 use Carbon\Carbon;
@@ -45,6 +46,8 @@ class BusBookingSystemTest extends TestCase
 
         $this->bus = Bus::create([
             'name' => 'برق إكسبرس',
+            'company_name' => 'برق للنقل الجماعي',
+            'seat_class' => 'VIP',
             'plate_number' => 'أ ب ج 123',
             'total_seats' => 16,
             'columns_layout' => '2x2',
@@ -436,6 +439,215 @@ class BusBookingSystemTest extends TestCase
             ->assertJson([
                 'success' => true,
                 'message' => __('api.trips.cities_fetched', [], 'ar'),
+            ]);
+    }
+
+    public function test_ticket_model_fields_and_client_tickets_endpoint(): void
+    {
+        $token = $this->client->createToken('flutter')->plainTextToken;
+
+        $bookingRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/v1/client/bookings', [
+                'lang' => 'en',
+                'trip_type' => 'one_way',
+                'outbound_trip_id' => $this->outboundTrip->id,
+                'outbound_seats' => ['C3'],
+            ]);
+
+        $bookingRes->assertStatus(201)
+            ->assertJsonStructure([
+                'data' => [
+                    'booking' => [
+                        'tickets' => [
+                            [
+                                'company_name',
+                                'seat_class',
+                                'seat_number',
+                                'from_code',
+                                'from_city',
+                                'to_code',
+                                'to_city',
+                                'departure_time',
+                                'arrival_time',
+                                'departure_date',
+                                'arrival_date',
+                                'duration',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertJson([
+                'data' => [
+                    'booking' => [
+                        'tickets' => [
+                            [
+                                'company_name' => 'برق للنقل الجماعي',
+                                'seat_class' => 'VIP',
+                                'seat_number' => 'C3',
+                                'from_code' => 'CAI',
+                                'from_city' => 'القاهرة',
+                                'to_code' => 'ALX',
+                                'to_city' => 'الإسكندرية',
+                                'duration' => '3 hrs',
+                            ],
+                        ],
+                    ],
+                ],
+            ]);
+
+        $ticketsRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/v1/client/tickets?lang=en');
+
+        $ticketsRes->assertStatus(200)
+            ->assertJsonCount(1, 'data.tickets')
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.bookings.tickets_fetched', [], 'en'),
+                'data' => [
+                    'tickets' => [
+                        [
+                            'company_name' => 'برق للنقل الجماعي',
+                            'seat_class' => 'VIP',
+                            'seat_number' => 'C3',
+                            'from_code' => 'CAI',
+                            'to_code' => 'ALX',
+                        ],
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_trip_stops_and_supervisor_stop_progression(): void
+    {
+        $stop1 = TripStop::create([
+            'trip_id' => $this->outboundTrip->id,
+            'order_number' => 1,
+            'title' => '1 - محطة رمسيس',
+            'scheduled_at' => $this->outboundTrip->departure_at,
+            'image_url' => 'https://example.com/stops/ramses.jpg',
+            'is_next_stop' => true,
+            'is_expanded_by_default' => true,
+            'theme_variant' => TripStop::THEME_TEAL,
+        ]);
+
+        $stop2 = TripStop::create([
+            'trip_id' => $this->outboundTrip->id,
+            'order_number' => 2,
+            'title' => '2 - بوابة الإسكندرية',
+            'scheduled_at' => $this->outboundTrip->departure_at->copy()->addMinutes(45),
+            'is_next_stop' => false,
+            'is_expanded_by_default' => false,
+            'theme_variant' => TripStop::THEME_TEAL,
+        ]);
+
+        $stop3 = TripStop::create([
+            'trip_id' => $this->outboundTrip->id,
+            'order_number' => 3,
+            'title' => '3 - محطة محرم بك',
+            'scheduled_at' => $this->outboundTrip->arrival_at,
+            'is_next_stop' => false,
+            'is_expanded_by_default' => false,
+            'theme_variant' => TripStop::THEME_ROSE,
+        ]);
+
+        // Client books specifying stop2 as boarding stop
+        $clientToken = $this->client->createToken('client')->plainTextToken;
+        $this->withHeader('Authorization', "Bearer {$clientToken}")
+            ->postJson('/api/v1/client/bookings', [
+                'trip_type' => 'one_way',
+                'outbound_trip_id' => $this->outboundTrip->id,
+                'outbound_seats' => ['D1', 'D2'],
+                'outbound_stop_id' => $stop2->id,
+            ])
+            ->assertStatus(201);
+
+        // Public trip stops endpoint reflects riders_count and StopItemModel fields
+        $publicStops = $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/stops?lang=en");
+        $publicStops->assertStatus(200)
+            ->assertJsonCount(3, 'data.stops')
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'stops' => [
+                        [
+                            'id' => (string) $stop1->id,
+                            'order_number' => 1,
+                            'title' => '1 - محطة رمسيس',
+                            'riders_count' => 0,
+                            'has_no_riders' => true,
+                            'has_image' => true,
+                            'is_next_stop' => true,
+                            'is_expanded_by_default' => true,
+                            'theme_variant' => 'teal',
+                        ],
+                        [
+                            'id' => (string) $stop2->id,
+                            'order_number' => 2,
+                            'riders_count' => 2,
+                            'has_no_riders' => false,
+                            'has_image' => false,
+                            'is_next_stop' => false,
+                            'theme_variant' => 'teal',
+                        ],
+                        [
+                            'id' => (string) $stop3->id,
+                            'order_number' => 3,
+                            'riders_count' => 0,
+                            'theme_variant' => 'rose',
+                        ],
+                    ],
+                ],
+            ]);
+
+        $this->app['auth']->forgetGuards();
+
+        // Other supervisor cannot update stops (403)
+        $otherSupToken = $this->otherSupervisor->createToken('other')->plainTextToken;
+        $this->withHeader('Authorization', "Bearer {$otherSupToken}")
+            ->patchJson("/api/v1/supervisor/trips/{$this->outboundTrip->id}/stops/{$stop1->id}/arrive?lang=en")
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // Assigned supervisor views stops and marks stop1 arrived -> advances is_next_stop to stop2
+        $supToken = $this->supervisor->createToken('sup')->plainTextToken;
+        $this->withHeader('Authorization', "Bearer {$supToken}")
+            ->getJson("/api/v1/supervisor/trips/{$this->outboundTrip->id}/stops?lang=en")
+            ->assertStatus(200)
+            ->assertJsonCount(3, 'data.stops');
+
+        $arriveRes = $this->withHeader('Authorization', "Bearer {$supToken}")
+            ->patchJson("/api/v1/supervisor/trips/{$this->outboundTrip->id}/stops/{$stop1->id}/arrive?lang=en");
+
+        $arriveRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.supervisor.stop_arrived', [], 'en'),
+                'data' => [
+                    'stops' => [
+                        ['id' => (string) $stop1->id, 'is_next_stop' => false],
+                        ['id' => (string) $stop2->id, 'is_next_stop' => true],
+                        ['id' => (string) $stop3->id, 'is_next_stop' => false],
+                    ],
+                ],
+            ]);
+
+        // Supervisor can explicitly mark stop3 as next stop
+        $nextRes = $this->withHeader('Authorization', "Bearer {$supToken}")
+            ->patchJson("/api/v1/supervisor/trips/{$this->outboundTrip->id}/stops/{$stop3->id}/next?lang=en");
+
+        $nextRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.supervisor.next_stop_updated', [], 'en'),
+                'data' => [
+                    'stops' => [
+                        ['id' => (string) $stop1->id, 'is_next_stop' => false],
+                        ['id' => (string) $stop2->id, 'is_next_stop' => false],
+                        ['id' => (string) $stop3->id, 'is_next_stop' => true],
+                    ],
+                ],
             ]);
     }
 }

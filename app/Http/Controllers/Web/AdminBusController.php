@@ -26,6 +26,8 @@ class AdminBusController extends Controller
             ->map(fn (Bus $b) => [
                 'id' => $b->id,
                 'name' => $b->name,
+                'company_name' => $b->company_name,
+                'seat_class' => $b->seat_class,
                 'plate_number' => $b->plate_number,
                 'total_seats' => $b->total_seats,
                 'columns_layout' => $b->columns_layout,
@@ -43,6 +45,8 @@ class AdminBusController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'company_name' => ['nullable', 'string', 'max:120'],
+            'seat_class' => ['nullable', 'string', 'max:50'],
             'plate_number' => ['required', 'string', 'max:30', 'unique:buses,plate_number'],
             'total_seats' => ['required', 'integer', 'min:12', 'max:60'],
             'columns_layout' => ['required', 'in:2x2,2x1'],
@@ -55,6 +59,8 @@ class AdminBusController extends Controller
 
         Bus::create([
             'name' => $validated['name'],
+            'company_name' => $validated['company_name'] ?? 'برق للنقل الجماعي',
+            'seat_class' => $validated['seat_class'] ?? 'Standard',
             'plate_number' => $validated['plate_number'],
             'total_seats' => $validated['total_seats'],
             'columns_layout' => $validated['columns_layout'],
@@ -72,6 +78,8 @@ class AdminBusController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'company_name' => ['nullable', 'string', 'max:120'],
+            'seat_class' => ['nullable', 'string', 'max:50'],
             'plate_number' => ['required', 'string', 'max:30', Rule::unique('buses', 'plate_number')->ignore($bus->id)],
             'total_seats' => ['required', 'integer', 'min:12', 'max:60'],
             'columns_layout' => ['required', 'in:2x2,2x1'],
@@ -79,6 +87,8 @@ class AdminBusController extends Controller
 
         $bus->update([
             'name' => $validated['name'],
+            'company_name' => $validated['company_name'] ?? $bus->company_name ?? 'برق للنقل الجماعي',
+            'seat_class' => $validated['seat_class'] ?? $bus->seat_class ?? 'Standard',
             'plate_number' => $validated['plate_number'],
             'total_seats' => $validated['total_seats'],
             'columns_layout' => $validated['columns_layout'],

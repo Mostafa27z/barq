@@ -76,7 +76,13 @@ class BookingService
             ->whereDate('departure_date', $date)
             ->whereIn('status', [Trip::STATUS_SCHEDULED, Trip::STATUS_BOARDING])
             ->where('departure_at', '>', now())
-            ->with(['fromCity', 'toCity', 'bus', 'busRoute'])
+            ->with([
+                'fromCity',
+                'toCity',
+                'bus',
+                'busRoute',
+                'stops' => fn ($q) => $q->withCount('activeTickets'),
+            ])
             ->withCount('activeTickets')
             ->orderBy('departure_at')
             ->get();
@@ -89,7 +95,13 @@ class BookingService
                 ->whereDate('departure_date', $returnDate)
                 ->whereIn('status', [Trip::STATUS_SCHEDULED, Trip::STATUS_BOARDING])
                 ->where('departure_at', '>', now())
-                ->with(['fromCity', 'toCity', 'bus', 'busRoute'])
+                ->with([
+                    'fromCity',
+                    'toCity',
+                    'bus',
+                    'busRoute',
+                    'stops' => fn ($q) => $q->withCount('activeTickets'),
+                ])
                 ->withCount('activeTickets')
                 ->orderBy('departure_at')
                 ->get();
@@ -177,9 +189,15 @@ class BookingService
 
             $this->assertTripBookable($outboundTrip, 'outbound_trip_id');
             $this->assertSeatsAvailable($outboundTrip, $outboundSeats, 'outbound_seats');
+            $outboundStopId = $this->resolveBoardingStopId(
+                $outboundTrip,
+                $payload['outbound_stop_id'] ?? null,
+                'outbound_stop_id',
+            );
 
             /** @var Trip|null $returnTrip */
             $returnTrip = null;
+            $returnStopId = null;
             if ($tripType === Booking::TYPE_ROUND_TRIP) {
                 $returnTrip = Trip::with(['bus', 'fromCity', 'toCity', 'busRoute'])
                     ->lockForUpdate()
@@ -203,6 +221,11 @@ class BookingService
                 }
 
                 $this->assertSeatsAvailable($returnTrip, $returnSeats, 'return_seats');
+                $returnStopId = $this->resolveBoardingStopId(
+                    $returnTrip,
+                    $payload['return_stop_id'] ?? null,
+                    'return_stop_id',
+                );
             }
 
             $seatsCount = count($outboundSeats);
@@ -254,6 +277,7 @@ class BookingService
                     'leg_type' => Ticket::LEG_OUTBOUND,
                     'from_city_id' => $outboundTrip->from_city_id,
                     'to_city_id' => $outboundTrip->to_city_id,
+                    'boarding_stop_id' => $outboundStopId,
                     'passenger_name' => $passengerName,
                     'passenger_phone' => $passengerPhone,
                     'seat_no' => $seatNo,
@@ -273,6 +297,7 @@ class BookingService
                         'leg_type' => Ticket::LEG_RETURN,
                         'from_city_id' => $returnTrip->from_city_id,
                         'to_city_id' => $returnTrip->to_city_id,
+                        'boarding_stop_id' => $returnStopId,
                         'passenger_name' => $passengerName,
                         'passenger_phone' => $passengerPhone,
                         'seat_no' => $seatNo,
@@ -289,13 +314,17 @@ class BookingService
                 'outboundTrip.toCity',
                 'outboundTrip.bus',
                 'outboundTrip.busRoute',
+                'outboundTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
                 'returnTrip.fromCity',
                 'returnTrip.toCity',
                 'returnTrip.bus',
                 'returnTrip.busRoute',
+                'returnTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
                 'tickets.fromCity',
                 'tickets.toCity',
-                'tickets.trip',
+                'tickets.trip.bus',
+                'tickets.trip.busRoute',
+                'tickets.boardingStop',
             ]);
         });
     }
@@ -351,12 +380,16 @@ class BookingService
                 'outboundTrip.fromCity',
                 'outboundTrip.toCity',
                 'outboundTrip.bus',
+                'outboundTrip.busRoute',
                 'returnTrip.fromCity',
                 'returnTrip.toCity',
                 'returnTrip.bus',
+                'returnTrip.busRoute',
                 'tickets.fromCity',
                 'tickets.toCity',
-                'tickets.trip',
+                'tickets.trip.bus',
+                'tickets.trip.busRoute',
+                'tickets.boardingStop',
             ]);
         });
     }
@@ -438,6 +471,24 @@ class BookingService
                 $field => [__('api.bookings.seats_taken', ['seats' => $list])],
             ]);
         }
+    }
+
+    private function resolveBoardingStopId(Trip $trip, mixed $stopId, string $field): ?int
+    {
+        if (! empty($stopId)) {
+            $resolvedId = $trip->stops()->where('id', (int) $stopId)->value('id');
+            if (! $resolvedId) {
+                throw ValidationException::withMessages([
+                    $field => [__('api.bookings.invalid_boarding_stop')],
+                ]);
+            }
+
+            return (int) $resolvedId;
+        }
+
+        $defaultId = $trip->stops()->orderBy('order_number')->value('id');
+
+        return $defaultId ? (int) $defaultId : null;
     }
 
     private function generateUniqueReference(string $prefix): string

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CityResource;
+use App\Http\Resources\StopItemResource;
 use App\Http\Resources\TripResource;
 use App\Models\Booking;
 use App\Models\City;
@@ -84,5 +85,16 @@ class TripApiController extends Controller
         $seatsData = $this->bookingService->getTripSeats($trip);
 
         return $this->successResponse($seatsData, __('api.trips.seats_fetched'));
+    }
+
+    public function stops(Trip $trip): JsonResponse
+    {
+        $stops = $trip->stops()->withCount('activeTickets')->get();
+
+        return $this->successResponse([
+            'trip_id' => $trip->id,
+            'trip_code' => $trip->trip_code,
+            'stops' => StopItemResource::collection($stops),
+        ], __('api.trips.stops_fetched'));
     }
 }

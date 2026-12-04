@@ -57,8 +57,13 @@ class BusRoute extends Model
 
     public function formattedDuration(): string
     {
-        $hours = intdiv($this->duration_minutes, 60);
-        $mins = $this->duration_minutes % 60;
+        return self::formatMinutes((int) $this->duration_minutes);
+    }
+
+    public static function formatMinutes(int $totalMinutes): string
+    {
+        $hours = intdiv($totalMinutes, 60);
+        $mins = $totalMinutes % 60;
 
         if (app()->getLocale() === 'en') {
             if ($hours === 0) {

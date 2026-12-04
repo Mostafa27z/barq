@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\StopItemResource;
 use App\Http\Resources\TicketResource;
 use App\Http\Resources\TripResource;
 use App\Models\Ticket;
 use App\Models\Trip;
+use App\Models\TripStop;
 use App\Services\BookingService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -61,16 +63,19 @@ class SupervisorApiController extends Controller
         $trip->load(['fromCity', 'toCity', 'bus', 'busRoute', 'driver', 'supervisor']);
         $seatsData = $this->bookingService->getTripSeats($trip);
 
+        $stops = $trip->stops()->withCount('activeTickets')->get();
+
         $tickets = Ticket::query()
             ->where('trip_id', $trip->id)
             ->where('is_active_seat', 1)
-            ->with(['fromCity', 'toCity', 'trip.bus'])
+            ->with(['fromCity', 'toCity', 'trip.bus', 'trip.busRoute', 'boardingStop'])
             ->orderBy('seat_no')
             ->get();
 
         return $this->successResponse([
             'trip' => new TripResource($trip),
             'seats' => $seatsData,
+            'stops' => StopItemResource::collection($stops),
             'manifest' => TicketResource::collection($tickets),
             'summary' => [
                 'total_seats' => $trip->bus->total_seats,
@@ -79,6 +84,79 @@ class SupervisorApiController extends Controller
                 'pending_count' => $tickets->where('boarding_status', Ticket::BOARDING_PENDING)->count(),
             ],
         ], __('api.supervisor.manifest_fetched'));
+    }
+
+    public function stops(Request $request, Trip $trip): JsonResponse
+    {
+        if ($trip->supervisor_id !== $request->user()->id) {
+            return $this->errorResponse(__('api.supervisor.trip_unauthorized'), 403);
+        }
+
+        $stops = $trip->stops()->withCount('activeTickets')->get();
+
+        return $this->successResponse([
+            'trip_id' => $trip->id,
+            'trip_code' => $trip->trip_code,
+            'stops' => StopItemResource::collection($stops),
+        ], __('api.supervisor.stops_fetched'));
+    }
+
+    public function markNextStop(Request $request, Trip $trip, TripStop $stop): JsonResponse
+    {
+        if ($trip->supervisor_id !== $request->user()->id) {
+            return $this->errorResponse(__('api.supervisor.trip_unauthorized'), 403);
+        }
+
+        if ($stop->trip_id !== $trip->id) {
+            return $this->errorResponse(__('api.supervisor.stop_not_in_trip'), 422);
+        }
+
+        DB::transaction(function () use ($trip, $stop) {
+            $trip->stops()->update(['is_next_stop' => false]);
+            $stop->update(['is_next_stop' => true]);
+        });
+
+        $stops = $trip->stops()->withCount('activeTickets')->get();
+
+        return $this->successResponse([
+            'stops' => StopItemResource::collection($stops),
+        ], __('api.supervisor.next_stop_updated'));
+    }
+
+    public function arriveAtStop(Request $request, Trip $trip, TripStop $stop): JsonResponse
+    {
+        if ($trip->supervisor_id !== $request->user()->id) {
+            return $this->errorResponse(__('api.supervisor.trip_unauthorized'), 403);
+        }
+
+        if ($stop->trip_id !== $trip->id) {
+            return $this->errorResponse(__('api.supervisor.stop_not_in_trip'), 422);
+        }
+
+        DB::transaction(function () use ($trip, $stop) {
+            $stop->update([
+                'arrived_at' => now(),
+                'is_next_stop' => false,
+            ]);
+
+            $trip->stops()->where('id', '!=', $stop->id)->update(['is_next_stop' => false]);
+
+            $nextStop = $trip->stops()
+                ->whereNull('arrived_at')
+                ->where('order_number', '>', $stop->order_number)
+                ->orderBy('order_number')
+                ->first();
+
+            if ($nextStop) {
+                $nextStop->update(['is_next_stop' => true]);
+            }
+        });
+
+        $stops = $trip->stops()->withCount('activeTickets')->get();
+
+        return $this->successResponse([
+            'stops' => StopItemResource::collection($stops),
+        ], __('api.supervisor.stop_arrived'));
     }
 
     public function scanTicket(Request $request): JsonResponse
@@ -132,7 +210,7 @@ class SupervisorApiController extends Controller
             ]);
 
             return $this->successResponse([
-                'ticket' => new TicketResource($ticket->fresh(['fromCity', 'toCity', 'trip.bus'])),
+                'ticket' => new TicketResource($ticket->fresh(['fromCity', 'toCity', 'trip.bus', 'trip.busRoute', 'boardingStop'])),
             ], __('api.supervisor.passenger_boarded', ['seat' => $ticket->seat_no]));
         });
     }

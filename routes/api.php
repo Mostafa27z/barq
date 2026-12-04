@@ -41,9 +41,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/booking-dates', [TripApiController::class, 'bookingDates'])->name('api.v1.booking-dates');
     Route::get('/trips/search', [TripApiController::class, 'search'])->name('api.v1.trips.search');
     Route::get('/trips/{trip}/seats', [TripApiController::class, 'seats'])->name('api.v1.trips.seats');
+    Route::get('/trips/{trip}/stops', [TripApiController::class, 'stops'])->name('api.v1.trips.stops');
 
     // Client Mobile App Endpoints
     Route::prefix('client')->middleware(['auth:sanctum', 'role:client'])->group(function () {
+        Route::get('/tickets', [ClientBookingApiController::class, 'tickets'])->name('api.v1.client.tickets.index');
         Route::get('/bookings', [ClientBookingApiController::class, 'index'])->name('api.v1.client.bookings.index');
         Route::post('/bookings', [ClientBookingApiController::class, 'store'])->name('api.v1.client.bookings.store');
         Route::get('/bookings/{bookingReference}', [ClientBookingApiController::class, 'show'])->name('api.v1.client.bookings.show');
@@ -54,6 +56,9 @@ Route::prefix('v1')->group(function () {
     Route::prefix('supervisor')->middleware(['auth:sanctum', 'role:supervisor'])->group(function () {
         Route::get('/trips', [SupervisorApiController::class, 'trips'])->name('api.v1.supervisor.trips.index');
         Route::get('/trips/{trip}', [SupervisorApiController::class, 'showTrip'])->name('api.v1.supervisor.trips.show');
+        Route::get('/trips/{trip}/stops', [SupervisorApiController::class, 'stops'])->name('api.v1.supervisor.trips.stops');
+        Route::patch('/trips/{trip}/stops/{stop}/next', [SupervisorApiController::class, 'markNextStop'])->name('api.v1.supervisor.trips.stops.next');
+        Route::patch('/trips/{trip}/stops/{stop}/arrive', [SupervisorApiController::class, 'arriveAtStop'])->name('api.v1.supervisor.trips.stops.arrive');
         Route::post('/tickets/scan', [SupervisorApiController::class, 'scanTicket'])->name('api.v1.supervisor.tickets.scan');
         Route::patch('/trips/{trip}/status', [SupervisorApiController::class, 'updateTripStatus'])->name('api.v1.supervisor.trips.status');
     });

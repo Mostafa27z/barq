@@ -7,6 +7,7 @@ use App\Models\Bus;
 use App\Models\BusRoute;
 use App\Models\City;
 use App\Models\Trip;
+use App\Models\TripStop;
 use App\Models\User;
 use App\Services\BookingService;
 use App\Services\SeatLayoutService;
@@ -115,6 +116,8 @@ class DatabaseSeeder extends Seeder
         // 3. Seed Fleet Buses
         $busVip = Bus::create([
             'name' => 'برق الملكي VIP',
+            'company_name' => 'برق للنقل الجماعي',
+            'seat_class' => 'VIP',
             'plate_number' => 'ق أ ب 1024',
             'total_seats' => 30,
             'columns_layout' => '2x1',
@@ -124,6 +127,8 @@ class DatabaseSeeder extends Seeder
 
         $busComfort1 = Bus::create([
             'name' => 'برق إكسبرس بلس 1',
+            'company_name' => 'برق للنقل الجماعي',
+            'seat_class' => 'Business',
             'plate_number' => 'س م ر 4581',
             'total_seats' => 40,
             'columns_layout' => '2x2',
@@ -133,6 +138,8 @@ class DatabaseSeeder extends Seeder
 
         $busComfort2 = Bus::create([
             'name' => 'برق إكسبرس بلس 2',
+            'company_name' => 'برق للنقل الجماعي',
+            'seat_class' => 'Business',
             'plate_number' => 'ط ن و 7730',
             'total_seats' => 40,
             'columns_layout' => '2x2',
@@ -142,6 +149,8 @@ class DatabaseSeeder extends Seeder
 
         $busStandard = Bus::create([
             'name' => 'برق الدلتا المكيف',
+            'company_name' => 'برق للنقل الجماعي',
+            'seat_class' => 'Standard',
             'plate_number' => 'د هـ ل 2290',
             'total_seats' => 44,
             'columns_layout' => '2x2',
@@ -186,6 +195,7 @@ class DatabaseSeeder extends Seeder
 
         $caiAlxTrips = [];
         $alxCaiTrips = [];
+        $allSeededTrips = [];
 
         for ($dayOffset = 0; $dayOffset <= 2; $dayOffset++) {
             $date = $today->copy()->addDays($dayOffset);
@@ -195,7 +205,7 @@ class DatabaseSeeder extends Seeder
                 // CAI -> ALX
                 $dep1 = Carbon::parse($date->toDateString() . ' ' . $timeStr);
                 $r1 = $routes['CAI_ALX'];
-                $caiAlxTrips[] = Trip::create([
+                $t1 = Trip::create([
                     'trip_code' => 'TRP-' . $date->format('Ymd') . '-CA' . ($idx + 1),
                     'bus_route_id' => $r1->id,
                     'from_city_id' => $r1->from_city_id,
@@ -209,6 +219,8 @@ class DatabaseSeeder extends Seeder
                     'price' => $idx % 2 === 0 ? $r1->one_way_price + 40 : $r1->one_way_price,
                     'status' => Trip::STATUS_SCHEDULED,
                 ]);
+                $caiAlxTrips[] = $t1;
+                $allSeededTrips[] = [$t1, $r1];
 
                 // ALX -> CAI
                 $dep2 = Carbon::parse($date->toDateString() . ' ' . $timeStr)->addMinutes(30);
@@ -216,7 +228,7 @@ class DatabaseSeeder extends Seeder
                     $dep2 = $today->copy()->setTime(23, 55);
                 }
                 $r2 = $routes['ALX_CAI'];
-                $alxCaiTrips[] = Trip::create([
+                $t2 = Trip::create([
                     'trip_code' => 'TRP-' . $date->format('Ymd') . '-AC' . ($idx + 1),
                     'bus_route_id' => $r2->id,
                     'from_city_id' => $r2->from_city_id,
@@ -230,6 +242,8 @@ class DatabaseSeeder extends Seeder
                     'price' => $r2->one_way_price,
                     'status' => Trip::STATUS_SCHEDULED,
                 ]);
+                $alxCaiTrips[] = $t2;
+                $allSeededTrips[] = [$t2, $r2];
             }
 
             // Extra routes for Tomorrow & Day+2 (and today if time allows)
@@ -243,7 +257,7 @@ class DatabaseSeeder extends Seeder
             foreach ($extraSpecs as $eIdx => [$key, $bus, $drv, $sup, $timeStr]) {
                 $route = $routes[$key];
                 $dep = Carbon::parse($date->toDateString() . ' ' . $timeStr);
-                Trip::create([
+                $extraTrip = Trip::create([
                     'trip_code' => 'TRP-' . $date->format('Ymd') . '-' . strtoupper(Str::random(4)),
                     'bus_route_id' => $route->id,
                     'from_city_id' => $route->from_city_id,
@@ -257,7 +271,44 @@ class DatabaseSeeder extends Seeder
                     'price' => $route->one_way_price,
                     'status' => Trip::STATUS_SCHEDULED,
                 ]);
+                $allSeededTrips[] = [$extraTrip, $route];
             }
+        }
+
+        // Seed stops for each trip before creating sample bookings
+        foreach ($allSeededTrips as [$tripItem, $tripRoute]) {
+            $fromStation = $tripRoute->fromCity?->station_name ?? 'محطة القيام';
+            $toStation = $tripRoute->toCity?->station_name ?? 'محطة الوصول';
+
+            TripStop::create([
+                'trip_id' => $tripItem->id,
+                'order_number' => 1,
+                'title' => "1 - {$fromStation}",
+                'scheduled_at' => $tripItem->departure_at,
+                'is_next_stop' => true,
+                'is_expanded_by_default' => true,
+                'theme_variant' => TripStop::THEME_TEAL,
+            ]);
+
+            TripStop::create([
+                'trip_id' => $tripItem->id,
+                'order_number' => 2,
+                'title' => '2 - نقطة التجمع بالطريق الصحراوي / الدائري',
+                'scheduled_at' => $tripItem->departure_at->copy()->addMinutes(35),
+                'is_next_stop' => false,
+                'is_expanded_by_default' => false,
+                'theme_variant' => TripStop::THEME_TEAL,
+            ]);
+
+            TripStop::create([
+                'trip_id' => $tripItem->id,
+                'order_number' => 3,
+                'title' => "3 - {$toStation}",
+                'scheduled_at' => $tripItem->arrival_at,
+                'is_next_stop' => false,
+                'is_expanded_by_default' => false,
+                'theme_variant' => TripStop::THEME_ROSE,
+            ]);
         }
 
         // 6. Seed Sample Bookings (One-Way & Round-Trip)
