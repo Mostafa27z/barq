@@ -247,7 +247,13 @@ class BookingService
 
             $clientId = $payload['client_id'] ?? ($actor->role === User::ROLE_CLIENT ? $actor->id : null);
             $passengerName = trim((string) ($payload['passenger_name'] ?? $actor->name));
-            $passengerPhone = trim((string) ($payload['passenger_phone'] ?? $actor->phone));
+            $passengerPhone = trim((string) ($payload['passenger_phone'] ?? $actor->phone ?? ''));
+
+            if ($passengerPhone === '') {
+                throw ValidationException::withMessages([
+                    'passenger_phone' => [__('api.validation.profile_phone_required')],
+                ]);
+            }
 
             $booking = Booking::create([
                 'booking_reference' => $this->generateUniqueReference('BRQ-'),

@@ -32,6 +32,8 @@ return [
         'reset_otp_sent' => 'بعتنالك كود إعادة تعيين كلمة السر على إيميلك.',
         'reset_otp_valid' => 'الكود صحيح، تقدر دلوقتي تعين كلمة سر جديدة.',
         'password_reset_success' => 'تم تغيير كلمة السر بنجاح، تقدر تسجل دخول دلوقتي.',
+        'social_registered' => 'تم إنشاء حسابك بنجاح، أهلاً بيك في برق.',
+        'social_default_name' => 'مستخدم برق',
     ],
 
     // OTP
@@ -224,5 +226,9 @@ return [
         'payment_method_in' => 'طريقة الدفع غير مدعومة.',
         'trip_status_required' => 'لازم تحدد حالة الرحلة الجديدة.',
         'trip_status_in' => 'حالة الرحلة لازم تكون: جاري الصعود أو اتحركت أو وصلت.',
+        'provider_required' => 'لازم تحدد نوع المزود (google أو facebook أو apple).',
+        'provider_in' => 'المزود المدعوم هو google أو facebook أو apple فقط.',
+        'provider_id_required' => 'معرف المستخدم من المزود (provider_id) مطلوب.',
+        'avatar_url' => 'رابط الصورة الشخصية مش صحيح.',
     ],
 ];

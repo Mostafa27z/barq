@@ -8,16 +8,19 @@ use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
+use App\Http\Requests\Auth\SocialAuthRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Http\Requests\Auth\VerifyEmailOtpRequest;
 use App\Http\Requests\Auth\VerifyResetOtpRequest;
 use App\Http\Resources\UserResource;
 use App\Models\OtpCode;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\OtpService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -76,7 +79,7 @@ class AuthController extends Controller
             })
             ->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
+        if (! $user || ! $user->password || ! Hash::check($request->password, $user->password)) {
             return $this->errorResponse(__('api.auth.invalid_credentials'), 401);
         }
 
@@ -92,6 +95,104 @@ class AuthController extends Controller
             'token' => $token,
             'token_type' => 'Bearer',
         ], __('api.auth.logged_in'), 200);
+    }
+
+    /**
+     * Register or log in a client using social provider data from Flutter (Google, Facebook, Apple).
+     */
+    public function socialAuth(SocialAuthRequest $request): JsonResponse
+    {
+        $provider = $request->input('provider');
+        $providerId = trim((string) $request->input('provider_id'));
+        $email = $request->filled('email') ? $request->input('email') : null;
+        $avatar = $request->filled('avatar') ? $request->input('avatar') : null;
+        $deviceName = $request->input('device_name', 'flutter_app');
+
+        $result = DB::transaction(function () use ($request, $provider, $providerId, $email, $avatar) {
+            $socialAccount = SocialAccount::query()
+                ->with('user')
+                ->where('provider', $provider)
+                ->where('provider_id', $providerId)
+                ->first();
+
+            if ($socialAccount && $socialAccount->user) {
+                $user = $socialAccount->user;
+
+                if ($avatar && empty($user->avatar)) {
+                    $user->forceFill(['avatar' => $avatar])->save();
+                }
+                if ($avatar && $socialAccount->avatar !== $avatar) {
+                    $socialAccount->update(['avatar' => $avatar]);
+                }
+
+                return ['user' => $user, 'is_new_user' => false];
+            }
+
+            if ($email) {
+                $existingUser = $this->findUserByEmail($email);
+                if ($existingUser) {
+                    SocialAccount::create([
+                        'user_id' => $existingUser->id,
+                        'provider' => $provider,
+                        'provider_id' => $providerId,
+                        'avatar' => $avatar,
+                    ]);
+
+                    $updates = [];
+                    if (! $existingUser->email_verified_at) {
+                        $updates['email_verified_at'] = now();
+                    }
+                    if ($avatar && empty($existingUser->avatar)) {
+                        $updates['avatar'] = $avatar;
+                    }
+                    if (! empty($updates)) {
+                        $existingUser->forceFill($updates)->save();
+                    }
+
+                    return ['user' => $existingUser, 'is_new_user' => false];
+                }
+            }
+
+            $user = User::create([
+                'name' => $request->filled('name') ? trim((string) $request->input('name')) : __('api.auth.social_default_name'),
+                'phone' => $request->filled('phone') ? trim((string) $request->input('phone')) : null,
+                'email' => $email,
+                'avatar' => $avatar,
+                'role' => User::ROLE_CLIENT,
+                'is_active' => true,
+                'password' => null,
+            ]);
+
+            if ($email) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
+
+            SocialAccount::create([
+                'user_id' => $user->id,
+                'provider' => $provider,
+                'provider_id' => $providerId,
+                'avatar' => $avatar,
+            ]);
+
+            return ['user' => $user, 'is_new_user' => true];
+        });
+
+        /** @var User $user */
+        $user = $result['user'];
+
+        if (! $user->is_active) {
+            return $this->errorResponse(__('api.account_inactive'), 403);
+        }
+
+        $token = $user->createToken($deviceName)->plainTextToken;
+        $isNew = $result['is_new_user'];
+
+        return $this->successResponse([
+            'user' => new UserResource($user->fresh()),
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'is_new_user' => $isNew,
+        ], $isNew ? __('api.auth.social_registered') : __('api.auth.logged_in'), $isNew ? 201 : 200);
     }
 
     /**

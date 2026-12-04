@@ -81,6 +81,7 @@
 |---|---|---|---|
 | `POST` | `/api/auth/register` | لا | تسجيل حساب عميل جديد واستلام التوكن |
 | `POST` | `/api/auth/login` | لا | تسجيل الدخول بالموبايل أو الإيميل |
+| `POST` | `/api/auth/social` | لا | التسجيل أو تسجيل الدخول عبر Google / Facebook / Apple |
 | `GET` | `/api/auth/me` | نعم | جلب بيانات الحساب الحالي (شامل الدور وحالة التفعيل) |
 | `PUT` | `/api/auth/profile` | نعم | تحديث الاسم أو الموبايل أو الإيميل |
 | `PUT` | `/api/auth/change-password` | نعم | تغيير كلمة السر |
@@ -282,3 +283,58 @@ curl -X GET "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/me" 
 3. **تعيين كلمة السر الجديدة (`POST /api/auth/reset-password`):**
    - أرسل `{"email": "user@example.com", "otp": "123456", "password": "...", "password_confirmation": "..."}`.
    - بعد تغيير كلمة السر بنجاح يتم إبطال كل التوكنات السابقة للحساب.
+
+---
+
+### 9. التسجيل أو تسجيل الدخول عبر السوشيال (`POST /api/auth/social`)
+
+مخصصة لتطبيق Flutter بعد إتمام خطوة OAuth مع **Google** أو **Facebook** أو **Apple** على التطبيق مباشرةً. يقوم السيرفر بحفظ/ربط البيانات وإصدار `Bearer Token`.
+
+#### الحقول
+| الحقل | النوع | مطلوب | الوصف |
+|---|---|---|---|
+| `provider` | string | نعم | `google` أو `facebook` أو `apple` |
+| `provider_id` | string | نعم | معرف المستخدم القادم من المزود |
+| `name` | string | لا | اسم المستخدم |
+| `email` | string | لا | البريد الإلكتروني (يُستخدم لربط الحساب إذا كان مسجلاً مسبقاً) |
+| `phone` | string | لا | رقم الموبايل (اختياري، ويرجع `needs_phone: true` إذا كان فارغاً) |
+| `avatar` | string | لا | رابط الصورة الشخصية |
+| `device_name` | string | لا | اسم الجهاز (افتراضي `flutter_app`) |
+
+#### مثال طلب
+```json
+{
+  "provider": "google",
+  "provider_id": "109876543210987654321",
+  "name": "يوسف إبراهيم",
+  "email": "youssef@gmail.com",
+  "avatar": "https://lh3.googleusercontent.com/...",
+  "device_name": "flutter_android"
+}
+```
+
+#### مثال الرد (`201 Created` للمستخدم الجديد أو `200 OK` للمسجل مسبقاً)
+```json
+{
+  "success": true,
+  "message": "تم إنشاء حسابك بنجاح، أهلاً بيك في برق.",
+  "data": {
+    "user": {
+      "id": 10,
+      "name": "يوسف إبراهيم",
+      "phone": null,
+      "email": "youssef@gmail.com",
+      "avatar": "https://lh3.googleusercontent.com/...",
+      "needs_phone": true,
+      "role": "client",
+      "role_label": "عميل",
+      "national_id": null,
+      "is_active": true,
+      "email_verified_at": "2026-12-04T15:50:00.000000Z"
+    },
+    "token": "3|xyz...",
+    "token_type": "Bearer",
+    "is_new_user": true
+  }
+}
+```

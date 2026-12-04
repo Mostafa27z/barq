@@ -522,4 +522,110 @@ class AuthApiTest extends TestCase
         $this->assertStringContainsString('#0d5c63', $arHtml);
         $this->assertStringContainsString('654321', $arHtml);
     }
+
+    public function test_user_can_register_and_login_via_social_providers(): void
+    {
+        // 1. Register with Google without phone (201, is_new_user = true, needs_phone = true)
+        $googleRes = $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'google',
+            'provider_id' => 'google-uid-12345',
+            'name' => 'Google User',
+            'email' => 'social@example.com',
+            'avatar' => 'https://example.com/avatar.jpg',
+            'device_name' => 'flutter_android',
+        ]);
+
+        $googleRes->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.auth.social_registered', [], 'en'),
+                'data' => [
+                    'is_new_user' => true,
+                    'token_type' => 'Bearer',
+                    'user' => [
+                        'name' => 'Google User',
+                        'email' => 'social@example.com',
+                        'phone' => null,
+                        'avatar' => 'https://example.com/avatar.jpg',
+                        'needs_phone' => true,
+                        'role' => 'client',
+                    ],
+                ],
+            ]);
+
+        $userId = $googleRes->json('data.user.id');
+
+        // 2. Logging in again with the same Google provider_id returns existing user (200, is_new_user = false)
+        $repeatRes = $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'google',
+            'provider_id' => 'google-uid-12345',
+        ]);
+
+        $repeatRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => __('api.auth.logged_in', [], 'en'),
+                'data' => [
+                    'is_new_user' => false,
+                    'user' => ['id' => $userId],
+                ],
+            ]);
+
+        // 3. Linking Apple with the same email links to the same user
+        $appleLinkRes = $this->postJson('/api/auth/social', [
+            'provider' => 'apple',
+            'provider_id' => 'apple-uid-999',
+            'email' => 'social@example.com',
+        ]);
+
+        $appleLinkRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'is_new_user' => false,
+                    'user' => ['id' => $userId],
+                ],
+            ]);
+
+        $this->assertDatabaseCount('social_accounts', 2);
+
+        // 4. Register with Facebook (different user, no email, fallback name)
+        $fbRes = $this->postJson('/api/auth/social', [
+            'provider' => 'facebook',
+            'provider_id' => 'fb-uid-777',
+            'phone' => '01077778888',
+        ]);
+
+        $fbRes->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'is_new_user' => true,
+                    'user' => [
+                        'phone' => '01077778888',
+                        'needs_phone' => false,
+                    ],
+                ],
+            ]);
+
+        // 5. Invalid provider returns 422
+        $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'twitter',
+            'provider_id' => 'tw-1',
+        ])->assertStatus(422)->assertJsonValidationErrors(['provider']);
+
+        // 6. Suspended social user gets 403
+        User::where('id', $userId)->update(['is_active' => false]);
+        $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'google',
+            'provider_id' => 'google-uid-12345',
+        ])->assertStatus(403)->assertJson([
+            'success' => false,
+            'message' => __('api.account_inactive', [], 'en'),
+        ]);
+    }
 }

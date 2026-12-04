@@ -48,6 +48,7 @@ class User extends Authenticatable
         'name',
         'phone',
         'email',
+        'avatar',
         'role',
         'national_id',
         'is_active',
@@ -127,5 +128,10 @@ class User extends Authenticatable
     public function createdBookings(): HasMany
     {
         return $this->hasMany(Booking::class, 'booked_by_id');
+    }
+
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
     }
 }

@@ -16,6 +16,7 @@ Route::prefix('auth')->group(function () {
     Route::middleware('throttle:60,1')->group(function () {
         Route::post('/register', [AuthController::class, 'register'])->name('api.auth.register');
         Route::post('/login', [AuthController::class, 'login'])->name('api.auth.login');
+        Route::post('/social', [AuthController::class, 'socialAuth'])->name('api.auth.social');
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
         Route::post('/verify-reset-otp', [AuthController::class, 'verifyResetOtp'])->name('api.auth.verify-reset-otp');
         Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');

@@ -32,6 +32,8 @@ return [
         'reset_otp_sent' => 'We have sent a password reset OTP code to your email address.',
         'reset_otp_valid' => 'OTP code is valid. You can now set a new password.',
         'password_reset_success' => 'Password has been reset successfully. You can now log in.',
+        'social_registered' => 'Your account has been created successfully. Welcome to Barq.',
+        'social_default_name' => 'Barq User',
     ],
 
     // OTP
@@ -224,5 +226,9 @@ return [
         'payment_method_in' => 'The selected payment method is not supported.',
         'trip_status_required' => 'Please select the new trip status.',
         'trip_status_in' => 'Trip status must be one of: boarding, departed, or arrived.',
+        'provider_required' => 'Social provider is required (google, facebook, or apple).',
+        'provider_in' => 'Provider must be one of: google, facebook, or apple.',
+        'provider_id_required' => 'Provider user ID (provider_id) is required.',
+        'avatar_url' => 'Avatar must be a valid URL.',
     ],
 ];
