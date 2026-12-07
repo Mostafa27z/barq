@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Contracts\SocialTokenVerifierInterface;
+use App\Exceptions\InvalidSocialTokenException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
@@ -29,6 +31,7 @@ class AuthController extends Controller
 
     public function __construct(
         private readonly OtpService $otpService,
+        private readonly SocialTokenVerifierInterface $socialTokenVerifier,
     ) {}
 
     /**
@@ -98,17 +101,27 @@ class AuthController extends Controller
     }
 
     /**
-     * Register or log in a client using social provider data from Flutter (Google, Facebook, Apple).
+     * Register or log in a client using a verified social provider token (Google / Facebook).
      */
     public function socialAuth(SocialAuthRequest $request): JsonResponse
     {
         $provider = $request->input('provider');
-        $providerId = trim((string) $request->input('provider_id'));
-        $email = $request->filled('email') ? $request->input('email') : null;
-        $avatar = $request->filled('avatar') ? $request->input('avatar') : null;
+        $tokenValue = (string) $request->input('token');
         $deviceName = $request->input('device_name', 'flutter_app');
 
-        $result = DB::transaction(function () use ($request, $provider, $providerId, $email, $avatar) {
+        try {
+            $verified = $this->socialTokenVerifier->verify($provider, $tokenValue);
+        } catch (InvalidSocialTokenException $e) {
+            return $this->errorResponse($e->getMessage(), 401);
+        }
+
+        $providerId = $verified['provider_id'];
+        $email = $verified['email'];
+        $emailVerified = $verified['email_verified'];
+        $name = $verified['name'];
+        $avatar = $verified['avatar'];
+
+        $result = DB::transaction(function () use ($request, $provider, $providerId, $email, $emailVerified, $name, $avatar) {
             $socialAccount = SocialAccount::query()
                 ->with('user')
                 ->where('provider', $provider)
@@ -117,6 +130,13 @@ class AuthController extends Controller
 
             if ($socialAccount && $socialAccount->user) {
                 $user = $socialAccount->user;
+
+                if ($user->role !== User::ROLE_CLIENT) {
+                    return ['error' => __('api.forbidden'), 'status' => 403];
+                }
+                if (! $user->is_active) {
+                    return ['error' => __('api.account_inactive'), 'status' => 403];
+                }
 
                 if ($avatar && empty($user->avatar)) {
                     $user->forceFill(['avatar' => $avatar])->save();
@@ -128,42 +148,51 @@ class AuthController extends Controller
                 return ['user' => $user, 'is_new_user' => false];
             }
 
-            if ($email) {
-                $existingUser = $this->findUserByEmail($email);
-                if ($existingUser) {
-                    SocialAccount::create([
-                        'user_id' => $existingUser->id,
-                        'provider' => $provider,
-                        'provider_id' => $providerId,
-                        'avatar' => $avatar,
-                    ]);
+            $existingUser = $email ? $this->findUserByEmail($email) : null;
 
-                    $updates = [];
-                    if (! $existingUser->email_verified_at) {
-                        $updates['email_verified_at'] = now();
-                    }
-                    if ($avatar && empty($existingUser->avatar)) {
-                        $updates['avatar'] = $avatar;
-                    }
-                    if (! empty($updates)) {
-                        $existingUser->forceFill($updates)->save();
-                    }
-
-                    return ['user' => $existingUser, 'is_new_user' => false];
+            if ($existingUser && $emailVerified) {
+                if ($existingUser->role !== User::ROLE_CLIENT) {
+                    return ['error' => __('api.forbidden'), 'status' => 403];
                 }
+                if (! $existingUser->is_active) {
+                    return ['error' => __('api.account_inactive'), 'status' => 403];
+                }
+
+                SocialAccount::create([
+                    'user_id' => $existingUser->id,
+                    'provider' => $provider,
+                    'provider_id' => $providerId,
+                    'avatar' => $avatar,
+                ]);
+
+                $updates = [];
+                if (! $existingUser->email_verified_at) {
+                    $updates['email_verified_at'] = now();
+                }
+                if ($avatar && empty($existingUser->avatar)) {
+                    $updates['avatar'] = $avatar;
+                }
+                if (! empty($updates)) {
+                    $existingUser->forceFill($updates)->save();
+                }
+
+                return ['user' => $existingUser, 'is_new_user' => false];
             }
 
+            // Do not hijack or collide on an unverified email that already belongs to another user
+            $safeEmail = ($email && ! $existingUser) ? $email : null;
+
             $user = User::create([
-                'name' => $request->filled('name') ? trim((string) $request->input('name')) : __('api.auth.social_default_name'),
+                'name' => ! empty($name) ? $name : __('api.auth.social_default_name'),
                 'phone' => $request->filled('phone') ? trim((string) $request->input('phone')) : null,
-                'email' => $email,
+                'email' => $safeEmail,
                 'avatar' => $avatar,
                 'role' => User::ROLE_CLIENT,
                 'is_active' => true,
                 'password' => null,
             ]);
 
-            if ($email) {
+            if ($safeEmail && $emailVerified) {
                 $user->forceFill(['email_verified_at' => now()])->save();
             }
 
@@ -177,13 +206,12 @@ class AuthController extends Controller
             return ['user' => $user, 'is_new_user' => true];
         });
 
-        /** @var User $user */
-        $user = $result['user'];
-
-        if (! $user->is_active) {
-            return $this->errorResponse(__('api.account_inactive'), 403);
+        if (isset($result['error'])) {
+            return $this->errorResponse($result['error'], $result['status']);
         }
 
+        /** @var User $user */
+        $user = $result['user'];
         $token = $user->createToken($deviceName)->plainTextToken;
         $isNew = $result['is_new_user'];
 

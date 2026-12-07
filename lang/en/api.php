@@ -34,6 +34,8 @@ return [
         'password_reset_success' => 'Password has been reset successfully. You can now log in.',
         'social_registered' => 'Your account has been created successfully. Welcome to Barq.',
         'social_default_name' => 'Barq User',
+        'invalid_social_token' => 'Invalid or expired social authentication token.',
+        'social_provider_disabled' => 'This social login provider is currently disabled.',
     ],
 
     // OTP
@@ -228,7 +230,9 @@ return [
         'trip_status_in' => 'Trip status must be one of: boarding, departed, or arrived.',
         'provider_required' => 'Social provider is required (google, facebook, or apple).',
         'provider_in' => 'Provider must be one of: google, facebook, or apple.',
+        'provider_in_active' => 'Currently supported providers are google and facebook only.',
         'provider_id_required' => 'Provider user ID (provider_id) is required.',
+        'social_token_required' => 'Provider token is required.',
         'avatar_url' => 'Avatar must be a valid URL.',
     ],
 ];

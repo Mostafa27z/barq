@@ -34,6 +34,8 @@ return [
         'password_reset_success' => 'تم تغيير كلمة السر بنجاح، تقدر تسجل دخول دلوقتي.',
         'social_registered' => 'تم إنشاء حسابك بنجاح، أهلاً بيك في برق.',
         'social_default_name' => 'مستخدم برق',
+        'invalid_social_token' => 'رمز التحقق من المزود غير صالح أو انتهت صلاحيته.',
+        'social_provider_disabled' => 'تسجيل الدخول بهذا المزود غير مفعل حالياً.',
     ],
 
     // OTP
@@ -228,7 +230,9 @@ return [
         'trip_status_in' => 'حالة الرحلة لازم تكون: جاري الصعود أو اتحركت أو وصلت.',
         'provider_required' => 'لازم تحدد نوع المزود (google أو facebook أو apple).',
         'provider_in' => 'المزود المدعوم هو google أو facebook أو apple فقط.',
+        'provider_in_active' => 'المزود المدعوم حالياً هو google أو facebook فقط.',
         'provider_id_required' => 'معرف المستخدم من المزود (provider_id) مطلوب.',
+        'social_token_required' => 'رمز التحقق (token) مطلوب.',
         'avatar_url' => 'رابط الصورة الشخصية مش صحيح.',
     ],
 ];

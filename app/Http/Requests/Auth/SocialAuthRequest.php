@@ -14,12 +14,6 @@ class SocialAuthRequest extends BaseApiRequest
                 'provider' => mb_strtolower(trim((string) $this->input('provider'))),
             ]);
         }
-
-        if ($this->filled('email')) {
-            $this->merge([
-                'email' => mb_strtolower(trim((string) $this->input('email'))),
-            ]);
-        }
     }
 
     /**
@@ -28,12 +22,9 @@ class SocialAuthRequest extends BaseApiRequest
     public function rules(): array
     {
         return [
-            'provider' => ['required', 'string', Rule::in(SocialAccount::PROVIDERS)],
-            'provider_id' => ['required', 'string', 'max:191'],
-            'name' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'string', 'email:filter', 'max:255'],
+            'provider' => ['required', 'string', Rule::in(SocialAccount::ACTIVE_PROVIDERS)],
+            'token' => ['required', 'string'],
             'phone' => ['nullable', 'string', 'min:10', 'max:20', 'unique:users,phone'],
-            'avatar' => ['nullable', 'url', 'max:500'],
             'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -42,11 +33,9 @@ class SocialAuthRequest extends BaseApiRequest
     {
         return [
             'provider.required' => __('api.validation.provider_required'),
-            'provider.in' => __('api.validation.provider_in'),
-            'provider_id.required' => __('api.validation.provider_id_required'),
-            'email.email' => __('api.validation.email_invalid'),
+            'provider.in' => __('api.validation.provider_in_active'),
+            'token.required' => __('api.validation.social_token_required'),
             'phone.unique' => __('api.validation.phone_unique'),
-            'avatar.url' => __('api.validation.avatar_url'),
         ];
     }
 }

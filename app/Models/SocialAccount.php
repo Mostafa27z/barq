@@ -20,6 +20,11 @@ class SocialAccount extends Model
         self::PROVIDER_APPLE,
     ];
 
+    public const ACTIVE_PROVIDERS = [
+        self::PROVIDER_GOOGLE,
+        self::PROVIDER_FACEBOOK,
+    ];
+
     /**
      * @var list<string>
      */

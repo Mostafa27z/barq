@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\SocialTokenVerifierInterface;
+use App\Exceptions\InvalidSocialTokenException;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Notifications\SendOtpNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -523,16 +526,110 @@ class AuthApiTest extends TestCase
         $this->assertStringContainsString('654321', $arHtml);
     }
 
-    public function test_user_can_register_and_login_via_social_providers(): void
+    public function test_social_auth_rejects_forged_tokens_and_disabled_apple_provider(): void
     {
-        // 1. Register with Google without phone (201, is_new_user = true, needs_phone = true)
+        config()->set('services.google.client_ids', ['test-google-client-id']);
+        config()->set('services.facebook.app_id', 'fb-app-id');
+        config()->set('services.facebook.app_secret', 'fb-app-secret');
+
+        // Forged Google id_token is rejected with 401
+        $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'google',
+            'token' => 'fake.invalid.id_token',
+        ])->assertStatus(401)->assertJson([
+            'success' => false,
+            'message' => __('api.auth.invalid_social_token', [], 'en'),
+        ]);
+
+        // Forged Facebook access_token is rejected with 401 via Graph debug_token
+        Http::fake([
+            'https://graph.facebook.com/debug_token*' => Http::response([
+                'data' => ['is_valid' => false],
+            ], 200),
+        ]);
+
+        $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'facebook',
+            'token' => 'fake-fb-token',
+        ])->assertStatus(401)->assertJson([
+            'success' => false,
+            'message' => __('api.auth.invalid_social_token', [], 'en'),
+        ]);
+
+        // Apple is temporarily disabled (422 validation)
+        $this->postJson('/api/auth/social', [
+            'lang' => 'en',
+            'provider' => 'apple',
+            'token' => 'apple-identity-token',
+        ])->assertStatus(422)->assertJsonValidationErrors(['provider']);
+    }
+
+    public function test_user_can_register_and_login_via_verified_social_tokens(): void
+    {
+        $fakeVerifier = new class implements SocialTokenVerifierInterface {
+            public array $map = [];
+
+            public function verify(string $provider, string $token): array
+            {
+                if (! isset($this->map["{$provider}:{$token}"])) {
+                    throw new InvalidSocialTokenException(__('api.auth.invalid_social_token'));
+                }
+
+                return $this->map["{$provider}:{$token}"];
+            }
+        };
+
+        $fakeVerifier->map = [
+            'google:valid-google-token' => [
+                'provider_id' => 'google-uid-12345',
+                'email' => 'social@example.com',
+                'email_verified' => true,
+                'name' => 'Google User',
+                'avatar' => 'https://example.com/avatar.jpg',
+            ],
+            'facebook:valid-fb-link-token' => [
+                'provider_id' => 'fb-uid-999',
+                'email' => 'social@example.com',
+                'email_verified' => true,
+                'name' => 'FB User',
+                'avatar' => 'https://example.com/fb-avatar.jpg',
+            ],
+            'facebook:valid-fb-new-token' => [
+                'provider_id' => 'fb-uid-777',
+                'email' => null,
+                'email_verified' => false,
+                'name' => null,
+                'avatar' => null,
+            ],
+            'google:unverified-email-token' => [
+                'provider_id' => 'google-uid-unverified',
+                'email' => 'social@example.com',
+                'email_verified' => false,
+                'name' => 'Attacker User',
+                'avatar' => null,
+            ],
+            'google:admin-email-token' => [
+                'provider_id' => 'google-uid-admin',
+                'email' => 'admin@barq.eg',
+                'email_verified' => true,
+                'name' => 'Admin Spoof',
+                'avatar' => null,
+            ],
+        ];
+
+        $this->app->instance(SocialTokenVerifierInterface::class, $fakeVerifier);
+
+        // 1. Register with verified Google token without phone (201, is_new_user = true, needs_phone = true)
+        // Spoofed email/name/provider_id in body are ignored in favor of verified token claims
         $googleRes = $this->postJson('/api/auth/social', [
             'lang' => 'en',
             'provider' => 'google',
-            'provider_id' => 'google-uid-12345',
-            'name' => 'Google User',
-            'email' => 'social@example.com',
-            'avatar' => 'https://example.com/avatar.jpg',
+            'token' => 'valid-google-token',
+            'provider_id' => 'spoofed-id',
+            'email' => 'spoofed@example.com',
+            'name' => 'Spoofed Name',
             'device_name' => 'flutter_android',
         ]);
 
@@ -556,11 +653,11 @@ class AuthApiTest extends TestCase
 
         $userId = $googleRes->json('data.user.id');
 
-        // 2. Logging in again with the same Google provider_id returns existing user (200, is_new_user = false)
+        // 2. Logging in again with the same Google token returns existing user (200, is_new_user = false)
         $repeatRes = $this->postJson('/api/auth/social', [
             'lang' => 'en',
             'provider' => 'google',
-            'provider_id' => 'google-uid-12345',
+            'token' => 'valid-google-token',
         ]);
 
         $repeatRes->assertStatus(200)
@@ -573,14 +670,13 @@ class AuthApiTest extends TestCase
                 ],
             ]);
 
-        // 3. Linking Apple with the same email links to the same user
-        $appleLinkRes = $this->postJson('/api/auth/social', [
-            'provider' => 'apple',
-            'provider_id' => 'apple-uid-999',
-            'email' => 'social@example.com',
+        // 3. Linking Facebook with the same verified email links to the same user
+        $fbLinkRes = $this->postJson('/api/auth/social', [
+            'provider' => 'facebook',
+            'token' => 'valid-fb-link-token',
         ]);
 
-        $appleLinkRes->assertStatus(200)
+        $fbLinkRes->assertStatus(200)
             ->assertJson([
                 'success' => true,
                 'data' => [
@@ -589,12 +685,19 @@ class AuthApiTest extends TestCase
                 ],
             ]);
 
-        $this->assertDatabaseCount('social_accounts', 2);
+        // 4. Unverified email does NOT hijack the existing user account
+        $unverifiedRes = $this->postJson('/api/auth/social', [
+            'provider' => 'google',
+            'token' => 'unverified-email-token',
+        ]);
+        $unverifiedRes->assertStatus(201);
+        $this->assertNotEquals($userId, $unverifiedRes->json('data.user.id'));
+        $this->assertNull($unverifiedRes->json('data.user.email'));
 
-        // 4. Register with Facebook (different user, no email, fallback name)
+        // 5. Register with Facebook (different user, no email, optional phone, fallback name)
         $fbRes = $this->postJson('/api/auth/social', [
             'provider' => 'facebook',
-            'provider_id' => 'fb-uid-777',
+            'token' => 'valid-fb-new-token',
             'phone' => '01077778888',
         ]);
 
@@ -610,19 +713,23 @@ class AuthApiTest extends TestCase
                 ],
             ]);
 
-        // 5. Invalid provider returns 422
+        // 6. Non-client role (admin) cannot be logged into via social auth (403)
+        User::factory()->create([
+            'email' => 'admin@barq.eg',
+            'role' => User::ROLE_ADMIN,
+        ]);
         $this->postJson('/api/auth/social', [
             'lang' => 'en',
-            'provider' => 'twitter',
-            'provider_id' => 'tw-1',
-        ])->assertStatus(422)->assertJsonValidationErrors(['provider']);
+            'provider' => 'google',
+            'token' => 'admin-email-token',
+        ])->assertStatus(403);
 
-        // 6. Suspended social user gets 403
+        // 7. Suspended social user gets 403
         User::where('id', $userId)->update(['is_active' => false]);
         $this->postJson('/api/auth/social', [
             'lang' => 'en',
             'provider' => 'google',
-            'provider_id' => 'google-uid-12345',
+            'token' => 'valid-google-token',
         ])->assertStatus(403)->assertJson([
             'success' => false,
             'message' => __('api.account_inactive', [], 'en'),
