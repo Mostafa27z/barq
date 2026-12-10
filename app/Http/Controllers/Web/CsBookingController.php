@@ -89,7 +89,6 @@ class CsBookingController extends Controller
             'return_seats.*' => ['string', 'max:10'],
             'passenger_name' => ['required', 'string', 'max:255'],
             'passenger_phone' => ['required', 'string', 'min:10', 'max:20'],
-            'payment_method' => ['required', 'in:cash,mock_card,mock_wallet'],
             'client_id' => ['nullable', 'integer', 'exists:users,id'],
         ], [
             'passenger_name.required' => 'اسم الراكب مطلوب.',

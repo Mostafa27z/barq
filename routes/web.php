@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Web\AdminAdController;
 use App\Http\Controllers\Web\AdminBookingController;
 use App\Http\Controllers\Web\AdminBusController;
 use App\Http\Controllers\Web\AdminCityController;
@@ -54,6 +55,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
 
     Route::get('/bookings', [AdminBookingController::class, 'index'])->name('bookings.index');
     Route::post('/bookings/{booking}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
+
+    Route::get('/ads', [AdminAdController::class, 'index'])->name('ads.index');
+    Route::post('/ads', [AdminAdController::class, 'store'])->name('ads.store');
+    Route::put('/ads/{ad}', [AdminAdController::class, 'update'])->name('ads.update');
+    Route::patch('/ads/{ad}/toggle', [AdminAdController::class, 'toggle'])->name('ads.toggle');
+    Route::delete('/ads/{ad}', [AdminAdController::class, 'destroy'])->name('ads.destroy');
 });
 
 // Customer Service Desk Routes (Admin can also access CS desk)

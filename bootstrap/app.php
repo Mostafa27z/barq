@@ -1,8 +1,11 @@
 <?php
 
+use App\Exceptions\BookingStateException;
+use App\Exceptions\SeatConflictException;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetApiLocale;
+use App\Services\BookingService;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -41,6 +44,43 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return $request->expectsJson();
+        });
+
+        $exceptions->render(function (SeatConflictException $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            app()->setLocale(SetApiLocale::resolveLocale($request));
+
+            $seatsMap = app(BookingService::class)->getTripSeats($e->trip);
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => [
+                    'code' => SeatConflictException::ERROR_CODE,
+                    'leg' => $e->leg,
+                    'unavailable_seats' => $e->unavailableSeats,
+                    'seats' => $seatsMap,
+                ],
+            ], 409);
+        });
+
+        $exceptions->render(function (BookingStateException $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            app()->setLocale(SetApiLocale::resolveLocale($request));
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => [
+                    'code' => $e->errorCode,
+                ],
+            ], $e->status);
         });
 
         $exceptions->render(function (ValidationException $e, Request $request) {

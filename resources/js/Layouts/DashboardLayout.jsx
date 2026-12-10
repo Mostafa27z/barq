@@ -14,6 +14,7 @@ import {
     AlertCircle,
     X,
     ClipboardList,
+    Megaphone,
 } from 'lucide-react';
 
 export default function DashboardLayout({ title, children }) {
@@ -33,6 +34,7 @@ export default function DashboardLayout({ title, children }) {
             { label: 'أسطول الأتوبيسات', href: '/admin/buses', icon: Bus },
             { label: 'خطوط السير والأسعار', href: '/admin/routes', icon: RouteIcon },
             { label: 'جدول الرحلات', href: '/admin/trips', icon: CalendarClock },
+            { label: 'إعلانات التطبيق', href: '/admin/ads', icon: Megaphone },
             { label: 'المستخدمين والموظفين', href: '/admin/users', icon: Users },
         );
     } else if (user?.role === 'customer_service') {

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\V1\AdApiController;
 use App\Http\Controllers\Api\V1\ClientBookingApiController;
+use App\Http\Controllers\Api\V1\CustomerServiceBookingController;
 use App\Http\Controllers\Api\V1\SupervisorApiController;
 use App\Http\Controllers\Api\V1\TripApiController;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +45,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/trips/search', [TripApiController::class, 'search'])->name('api.v1.trips.search');
     Route::get('/trips/{trip}/seats', [TripApiController::class, 'seats'])->name('api.v1.trips.seats');
     Route::get('/trips/{trip}/stops', [TripApiController::class, 'stops'])->name('api.v1.trips.stops');
+    Route::get('/ads', [AdApiController::class, 'index'])->name('api.v1.ads.index');
 
     // Client Mobile App Endpoints
     Route::prefix('client')->middleware(['auth:sanctum', 'role:client'])->group(function () {
@@ -52,6 +55,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/bookings/{bookingReference}', [ClientBookingApiController::class, 'show'])->name('api.v1.client.bookings.show');
         Route::post('/bookings/{bookingReference}/cancel', [ClientBookingApiController::class, 'cancel'])->name('api.v1.client.bookings.cancel');
     });
+
+    // Customer Service & Admin Staff Booking Management Endpoints
+    Route::prefix('customer-service')
+        ->middleware(['auth:sanctum', 'role:customer_service,admin', 'can:manage-bookings'])
+        ->group(function () {
+            Route::post('/bookings/{bookingReference}/confirm', [CustomerServiceBookingController::class, 'confirm'])
+                ->name('api.v1.cs.bookings.confirm');
+            Route::post('/bookings/{bookingReference}/cancel', [CustomerServiceBookingController::class, 'cancel'])
+                ->name('api.v1.cs.bookings.cancel');
+        });
 
     // Supervisor Mobile App Endpoints
     Route::prefix('supervisor')->middleware(['auth:sanctum', 'role:supervisor'])->group(function () {

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\V1\AvailableDatesRequest;
+use App\Http\Requests\V1\SearchTripsRequest;
 use App\Http\Resources\CityResource;
 use App\Http\Resources\StopItemResource;
 use App\Http\Resources\TripResource;
@@ -13,7 +15,6 @@ use App\Services\BookingService;
 use App\Services\BookingWindowService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class TripApiController extends Controller
 {
@@ -36,29 +37,21 @@ class TripApiController extends Controller
         ], __('api.trips.cities_fetched'));
     }
 
-    public function bookingDates(): JsonResponse
+    public function bookingDates(AvailableDatesRequest $request): JsonResponse
     {
+        $validated = $request->validated();
+        $fromCityId = isset($validated['from_city_id']) ? (int) $validated['from_city_id'] : null;
+        $toCityId = isset($validated['to_city_id']) ? (int) $validated['to_city_id'] : null;
+
         return $this->successResponse([
-            'dates' => $this->windowService->getAllowedDates(),
+            'dates' => $this->windowService->getAllowedDates($fromCityId, $toCityId),
             'window_days' => 3,
         ], __('api.trips.booking_dates_fetched'));
     }
 
-    public function search(Request $request): JsonResponse
+    public function search(SearchTripsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'from_city_id' => ['required', 'integer', 'exists:cities,id'],
-            'to_city_id' => ['required', 'integer', 'exists:cities,id'],
-            'date' => ['required', 'date'],
-            'trip_type' => ['nullable', 'in:one_way,round_trip'],
-            'return_date' => ['nullable', 'date'],
-        ], [
-            'from_city_id.required' => __('api.validation.from_city_required'),
-            'to_city_id.required' => __('api.validation.to_city_required'),
-            'date.required' => __('api.validation.date_required'),
-            'trip_type.in' => __('api.validation.trip_type_in'),
-        ]);
-
+        $validated = $request->validated();
         $tripType = $validated['trip_type'] ?? Booking::TYPE_ONE_WAY;
 
         $result = $this->bookingService->searchTrips(
@@ -75,6 +68,8 @@ class TripApiController extends Controller
             'return_date' => $result['return_date'],
             'from_city' => new CityResource($result['from_city']),
             'to_city' => new CityResource($result['to_city']),
+            'has_outbound' => $result['has_outbound'],
+            'has_return' => $result['has_return'],
             'outbound_trips' => TripResource::collection($result['outbound_trips']),
             'return_trips' => TripResource::collection($result['return_trips']),
         ], __('api.trips.search_results'));

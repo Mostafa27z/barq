@@ -2,10 +2,10 @@
 
 namespace App\Providers;
 
-use App\Contracts\PaymentGatewayInterface;
 use App\Contracts\SocialTokenVerifierInterface;
-use App\Services\MockPaymentGateway;
+use App\Models\User;
 use App\Services\SocialTokenVerifier;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -15,7 +15,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(PaymentGatewayInterface::class, MockPaymentGateway::class);
         $this->app->bind(SocialTokenVerifierInterface::class, SocialTokenVerifier::class);
     }
 
@@ -24,6 +23,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::define('manage-bookings', function (User $user): bool {
+            if (! $user->is_active || ! in_array($user->role, [User::ROLE_ADMIN, User::ROLE_CUSTOMER_SERVICE], true)) {
+                return false;
+            }
+
+            if ($user->currentAccessToken()) {
+                return $user->tokenCan('manage-bookings');
+            }
+
+            return true;
+        });
     }
 }

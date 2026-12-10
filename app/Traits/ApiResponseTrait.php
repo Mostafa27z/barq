@@ -26,14 +26,22 @@ trait ApiResponseTrait
     /**
      * Return a standardized error JSON response.
      */
-    protected function errorResponse(string $message = 'Error', int $code = 400, mixed $errors = null): JsonResponse
-    {
+    protected function errorResponse(
+        string $message = 'Error',
+        int $code = 400,
+        mixed $errors = null,
+        mixed $data = null,
+    ): JsonResponse {
         $response = [
             'success' => false,
             'message' => $message,
         ];
 
-        if (!is_null($errors)) {
+        if (! is_null($data)) {
+            $response['data'] = $data;
+        }
+
+        if (! is_null($errors)) {
             $response['errors'] = $errors;
         }
 

@@ -2,23 +2,25 @@
 
 namespace App\Services;
 
-use App\Contracts\PaymentGatewayInterface;
+use App\Exceptions\BookingStateException;
+use App\Exceptions\SeatConflictException;
 use App\Models\Booking;
 use App\Models\City;
 use App\Models\Ticket;
 use App\Models\Trip;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class BookingService
 {
     public function __construct(
         private readonly BookingWindowService $windowService,
         private readonly SeatLayoutService $seatLayoutService,
-        private readonly PaymentGatewayInterface $paymentGateway,
     ) {}
 
     /**
@@ -31,12 +33,6 @@ class BookingService
         string $tripType = Booking::TYPE_ONE_WAY,
         ?string $returnDate = null,
     ): array {
-        if ($fromCityId === $toCityId) {
-            throw ValidationException::withMessages([
-                'to_city_id' => [__('api.bookings.same_city')],
-            ]);
-        }
-
         $fromCity = City::active()->find($fromCityId);
         $toCity = City::active()->find($toCityId);
 
@@ -113,6 +109,8 @@ class BookingService
             'trip_type' => $tripType,
             'date' => $date,
             'return_date' => $returnDate,
+            'has_outbound' => $outboundTrips->isNotEmpty(),
+            'has_return' => $returnTrips->isNotEmpty(),
             'outbound_trips' => $outboundTrips,
             'return_trips' => $returnTrips,
         ];
@@ -124,7 +122,7 @@ class BookingService
 
         $bookedSeats = Ticket::query()
             ->where('trip_id', $trip->id)
-            ->where('is_active_seat', 1)
+            ->whereNotNull('is_active_seat')
             ->pluck('seat_no')
             ->all();
 
@@ -144,7 +142,8 @@ class BookingService
     }
 
     /**
-     * Create a confirmed booking (one_way or round_trip) atomically with seat locking.
+     * Create a booking hold (pending_confirmation for mobile_app, confirmed for staff desk)
+     * atomically inside a transaction with a row lock on the trip(s).
      */
     public function createBooking(array $payload, User $actor, string $source = 'mobile_app'): Booking
     {
@@ -182,13 +181,24 @@ class BookingService
         }
 
         return DB::transaction(function () use ($payload, $actor, $source, $tripType, $outboundSeats, $returnSeats) {
-            /** @var Trip $outboundTrip */
-            $outboundTrip = Trip::with(['bus', 'fromCity', 'toCity', 'busRoute'])
+            $outboundTripId = (int) $payload['outbound_trip_id'];
+            $returnTripId = $tripType === Booking::TYPE_ROUND_TRIP ? (int) $payload['return_trip_id'] : null;
+
+            $tripIdsToLock = array_values(array_unique(array_filter([$outboundTripId, $returnTripId])));
+            sort($tripIdsToLock);
+
+            $lockedTrips = Trip::with(['bus', 'fromCity', 'toCity', 'busRoute'])
+                ->whereIn('id', $tripIdsToLock)
+                ->orderBy('id')
                 ->lockForUpdate()
-                ->findOrFail($payload['outbound_trip_id']);
+                ->get()
+                ->keyBy('id');
+
+            /** @var Trip $outboundTrip */
+            $outboundTrip = $lockedTrips->get($outboundTripId) ?? Trip::findOrFail($outboundTripId);
 
             $this->assertTripBookable($outboundTrip, 'outbound_trip_id');
-            $this->assertSeatsAvailable($outboundTrip, $outboundSeats, 'outbound_seats');
+            $this->assertSeatsAvailable($outboundTrip, $outboundSeats, Ticket::LEG_OUTBOUND);
             $outboundStopId = $this->resolveBoardingStopId(
                 $outboundTrip,
                 $payload['outbound_stop_id'] ?? null,
@@ -198,10 +208,8 @@ class BookingService
             /** @var Trip|null $returnTrip */
             $returnTrip = null;
             $returnStopId = null;
-            if ($tripType === Booking::TYPE_ROUND_TRIP) {
-                $returnTrip = Trip::with(['bus', 'fromCity', 'toCity', 'busRoute'])
-                    ->lockForUpdate()
-                    ->findOrFail($payload['return_trip_id']);
+            if ($tripType === Booking::TYPE_ROUND_TRIP && $returnTripId !== null) {
+                $returnTrip = $lockedTrips->get($returnTripId) ?? Trip::findOrFail($returnTripId);
 
                 $this->assertTripBookable($returnTrip, 'return_trip_id');
 
@@ -220,7 +228,7 @@ class BookingService
                     ]);
                 }
 
-                $this->assertSeatsAvailable($returnTrip, $returnSeats, 'return_seats');
+                $this->assertSeatsAvailable($returnTrip, $returnSeats, Ticket::LEG_RETURN);
                 $returnStopId = $this->resolveBoardingStopId(
                     $returnTrip,
                     $payload['return_stop_id'] ?? null,
@@ -239,12 +247,6 @@ class BookingService
             $discountAmount = min($subtotal, $discountPerSeat * $seatsCount);
             $totalAmount = max(0, round($subtotal - $discountAmount, 2));
 
-            $paymentMethod = $payload['payment_method'] ?? ($source === 'mobile_app' ? 'mock_card' : 'cash');
-            $paymentResult = $this->paymentGateway->charge($totalAmount, $paymentMethod, [
-                'actor_id' => $actor->id,
-                'source' => $source,
-            ]);
-
             $clientId = $payload['client_id'] ?? ($actor->role === User::ROLE_CLIENT ? $actor->id : null);
             $passengerName = trim((string) ($payload['passenger_name'] ?? $actor->name));
             $passengerPhone = trim((string) ($payload['passenger_phone'] ?? $actor->phone ?? ''));
@@ -253,6 +255,29 @@ class BookingService
                 throw ValidationException::withMessages([
                     'passenger_phone' => [__('api.validation.profile_phone_required')],
                 ]);
+            }
+
+            $isMobileHold = $source === 'mobile_app';
+            $expiresAt = null;
+            $status = Booking::STATUS_CONFIRMED;
+            $confirmedById = $actor->id;
+            $confirmedAt = now();
+
+            if ($isMobileHold) {
+                $status = Booking::STATUS_PENDING_CONFIRMATION;
+                $confirmedById = null;
+                $confirmedAt = null;
+
+                $holdMinutes = $this->getHoldMinutes();
+                $candidateExpiry = now()->copy()->addMinutes($holdMinutes);
+                $earliestDeparture = $outboundTrip->departure_at->copy();
+                if ($returnTrip && $returnTrip->departure_at->lt($earliestDeparture)) {
+                    $earliestDeparture = $returnTrip->departure_at->copy();
+                }
+
+                $expiresAt = $candidateExpiry->gt($earliestDeparture)
+                    ? $earliestDeparture
+                    : $candidateExpiry;
             }
 
             $booking = Booking::create([
@@ -269,135 +294,253 @@ class BookingService
                 'subtotal' => $subtotal,
                 'discount_amount' => $discountAmount,
                 'total_amount' => $totalAmount,
-                'payment_method' => $paymentMethod,
-                'payment_status' => $paymentResult['status'],
-                'transaction_reference' => $paymentResult['transaction_reference'],
-                'status' => Booking::STATUS_CONFIRMED,
+                'status' => $status,
+                'expires_at' => $expiresAt,
+                'confirmed_by_id' => $confirmedById,
+                'confirmed_at' => $confirmedAt,
             ]);
 
-            foreach ($outboundSeats as $seatNo) {
-                Ticket::create([
-                    'ticket_number' => $this->generateUniqueTicketNumber(),
-                    'booking_id' => $booking->id,
-                    'trip_id' => $outboundTrip->id,
-                    'leg_type' => Ticket::LEG_OUTBOUND,
-                    'from_city_id' => $outboundTrip->from_city_id,
-                    'to_city_id' => $outboundTrip->to_city_id,
-                    'boarding_stop_id' => $outboundStopId,
-                    'passenger_name' => $passengerName,
-                    'passenger_phone' => $passengerPhone,
-                    'seat_no' => $seatNo,
-                    'is_active_seat' => 1,
-                    'price' => $outboundUnitPrice,
-                    'qr_token' => hash('sha256', Str::uuid()->toString() . Str::random(16)),
-                    'boarding_status' => Ticket::BOARDING_PENDING,
-                ]);
-            }
+            $this->insertLegTickets(
+                $booking,
+                $outboundTrip,
+                Ticket::LEG_OUTBOUND,
+                $outboundSeats,
+                $outboundStopId,
+                $passengerName,
+                $passengerPhone,
+                $outboundUnitPrice,
+            );
 
             if ($returnTrip) {
-                foreach ($returnSeats as $seatNo) {
-                    Ticket::create([
-                        'ticket_number' => $this->generateUniqueTicketNumber(),
-                        'booking_id' => $booking->id,
-                        'trip_id' => $returnTrip->id,
-                        'leg_type' => Ticket::LEG_RETURN,
-                        'from_city_id' => $returnTrip->from_city_id,
-                        'to_city_id' => $returnTrip->to_city_id,
-                        'boarding_stop_id' => $returnStopId,
-                        'passenger_name' => $passengerName,
-                        'passenger_phone' => $passengerPhone,
-                        'seat_no' => $seatNo,
-                        'is_active_seat' => 1,
-                        'price' => $returnUnitPrice,
-                        'qr_token' => hash('sha256', Str::uuid()->toString() . Str::random(16)),
-                        'boarding_status' => Ticket::BOARDING_PENDING,
-                    ]);
-                }
+                $this->insertLegTickets(
+                    $booking,
+                    $returnTrip,
+                    Ticket::LEG_RETURN,
+                    $returnSeats,
+                    $returnStopId,
+                    $passengerName,
+                    $passengerPhone,
+                    $returnUnitPrice,
+                );
             }
 
-            return $booking->load([
-                'outboundTrip.fromCity',
-                'outboundTrip.toCity',
-                'outboundTrip.bus',
-                'outboundTrip.busRoute',
-                'outboundTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
-                'returnTrip.fromCity',
-                'returnTrip.toCity',
-                'returnTrip.bus',
-                'returnTrip.busRoute',
-                'returnTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
-                'tickets.fromCity',
-                'tickets.toCity',
-                'tickets.trip.bus',
-                'tickets.trip.busRoute',
-                'tickets.boardingStop',
-            ]);
+            return $booking->load($this->bookingRelations());
         });
     }
 
-    public function cancelBooking(Booking $booking, User $actor, ?string $reason = null): Booking
+    /**
+     * Confirm a pending_confirmation booking hold without releasing or rewriting its tickets.
+     */
+    public function confirmBooking(Booking $booking, User $staff): Booking
     {
-        return DB::transaction(function () use ($booking, $actor, $reason) {
+        return DB::transaction(function () use ($booking, $staff) {
             /** @var Booking $locked */
-            $locked = Booking::with(['outboundTrip', 'tickets'])
+            $locked = Booking::with(['outboundTrip', 'returnTrip'])
+                ->lockForUpdate()
+                ->findOrFail($booking->id);
+
+            if ($locked->status === Booking::STATUS_CONFIRMED) {
+                throw new BookingStateException('BOOKING_ALREADY_CONFIRMED', __('api.bookings.already_confirmed'));
+            }
+
+            if ($locked->status === Booking::STATUS_CANCELLED) {
+                throw new BookingStateException('BOOKING_ALREADY_CANCELLED', __('api.bookings.already_cancelled'));
+            }
+
+            if ($locked->status === Booking::STATUS_EXPIRED) {
+                throw new BookingStateException('BOOKING_EXPIRED', __('api.bookings.already_expired'));
+            }
+
+            if (
+                $locked->outboundTrip->departure_at->lte(now())
+                || ($locked->returnTrip && $locked->returnTrip->departure_at->lte(now()))
+            ) {
+                throw new BookingStateException('TRIP_ALREADY_DEPARTED', __('api.bookings.cannot_confirm_departed'));
+            }
+
+            if ($locked->expires_at && $locked->expires_at->lte(now())) {
+                throw new BookingStateException('BOOKING_EXPIRED', __('api.bookings.already_expired'));
+            }
+
+            $locked->update([
+                'status' => Booking::STATUS_CONFIRMED,
+                'expires_at' => null,
+                'confirmed_by_id' => $staff->id,
+                'confirmed_at' => now(),
+            ]);
+
+            return $locked->fresh($this->bookingRelations());
+        });
+    }
+
+    /**
+     * Cancel a booking (or only its return leg when $leg === 'return') and release held seats.
+     */
+    public function cancelBooking(Booking $booking, User $actor, ?string $reason = null, string $leg = 'all'): Booking
+    {
+        return DB::transaction(function () use ($booking, $actor, $reason, $leg) {
+            /** @var Booking $locked */
+            $locked = Booking::with(['outboundTrip', 'returnTrip', 'tickets'])
                 ->lockForUpdate()
                 ->findOrFail($booking->id);
 
             if ($locked->status === Booking::STATUS_CANCELLED) {
-                throw ValidationException::withMessages([
-                    'booking' => [__('api.bookings.already_cancelled')],
+                throw new BookingStateException('BOOKING_ALREADY_CANCELLED', __('api.bookings.already_cancelled'));
+            }
+
+            if ($locked->status === Booking::STATUS_EXPIRED) {
+                throw new BookingStateException('BOOKING_EXPIRED', __('api.bookings.already_expired'));
+            }
+
+            if ($leg === 'return') {
+                if ($locked->trip_type !== Booking::TYPE_ROUND_TRIP || $locked->return_trip_id === null) {
+                    throw new BookingStateException('RETURN_LEG_NOT_FOUND', __('api.bookings.no_return_leg'));
+                }
+
+                $activeReturnTickets = $locked->tickets
+                    ->where('leg_type', Ticket::LEG_RETURN)
+                    ->whereNotNull('is_active_seat');
+
+                if ($activeReturnTickets->isEmpty()) {
+                    throw new BookingStateException('RETURN_LEG_ALREADY_CANCELLED', __('api.bookings.return_leg_already_cancelled'));
+                }
+
+                if ($actor->role === User::ROLE_CLIENT) {
+                    if ($locked->returnTrip && $locked->returnTrip->departure_at->lte(now())) {
+                        throw new BookingStateException('TRIP_ALREADY_DEPARTED', __('api.bookings.cannot_cancel_after_departure'));
+                    }
+
+                    $returnBoarded = $activeReturnTickets->contains(
+                        fn (Ticket $t) => $t->boarding_status === Ticket::BOARDING_BOARDED
+                    );
+                    if ($returnBoarded) {
+                        throw new BookingStateException('PASSENGER_ALREADY_BOARDED', __('api.bookings.cannot_cancel_boarded'));
+                    }
+                }
+
+                $locked->tickets()
+                    ->where('leg_type', Ticket::LEG_RETURN)
+                    ->whereNotNull('is_active_seat')
+                    ->update([
+                        'boarding_status' => Ticket::BOARDING_CANCELLED,
+                        'is_active_seat' => null,
+                    ]);
+
+                $outboundUnitPrice = (float) $locked->outboundTrip->price;
+                $newSubtotal = round($outboundUnitPrice * $locked->seats_count, 2);
+
+                $locked->update([
+                    'trip_type' => Booking::TYPE_ONE_WAY,
+                    'return_trip_id' => null,
+                    'subtotal' => $newSubtotal,
+                    'discount_amount' => 0,
+                    'total_amount' => $newSubtotal,
                 ]);
+
+                return $locked->fresh($this->bookingRelations());
             }
 
             if ($actor->role === User::ROLE_CLIENT) {
                 if ($locked->outboundTrip->departure_at->lte(now())) {
-                    throw ValidationException::withMessages([
-                        'booking' => [__('api.bookings.cannot_cancel_after_departure')],
-                    ]);
+                    throw new BookingStateException('TRIP_ALREADY_DEPARTED', __('api.bookings.cannot_cancel_after_departure'));
                 }
 
-                $hasBoarded = $locked->tickets->contains(
-                    fn (Ticket $t) => $t->boarding_status === Ticket::BOARDING_BOARDED
-                );
+                $hasBoarded = $locked->tickets
+                    ->whereNotNull('is_active_seat')
+                    ->contains(fn (Ticket $t) => $t->boarding_status === Ticket::BOARDING_BOARDED);
+
                 if ($hasBoarded) {
-                    throw ValidationException::withMessages([
-                        'booking' => [__('api.bookings.cannot_cancel_boarded')],
-                    ]);
+                    throw new BookingStateException('PASSENGER_ALREADY_BOARDED', __('api.bookings.cannot_cancel_boarded'));
                 }
-            }
-
-            if ($locked->transaction_reference) {
-                $this->paymentGateway->refund($locked->transaction_reference, (float) $locked->total_amount);
             }
 
             $locked->update([
                 'status' => Booking::STATUS_CANCELLED,
-                'payment_status' => 'refunded',
+                'expires_at' => null,
                 'cancelled_at' => now(),
                 'cancel_reason' => $reason,
             ]);
 
-            $locked->tickets()->update([
-                'boarding_status' => Ticket::BOARDING_CANCELLED,
-                'is_active_seat' => null,
-            ]);
+            $locked->tickets()
+                ->whereNotNull('is_active_seat')
+                ->update([
+                    'boarding_status' => Ticket::BOARDING_CANCELLED,
+                    'is_active_seat' => null,
+                ]);
 
-            return $locked->fresh([
-                'outboundTrip.fromCity',
-                'outboundTrip.toCity',
-                'outboundTrip.bus',
-                'outboundTrip.busRoute',
-                'returnTrip.fromCity',
-                'returnTrip.toCity',
-                'returnTrip.bus',
-                'returnTrip.busRoute',
-                'tickets.fromCity',
-                'tickets.toCity',
-                'tickets.trip.bus',
-                'tickets.trip.busRoute',
-                'tickets.boardingStop',
-            ]);
+            return $locked->fresh($this->bookingRelations());
         });
+    }
+
+    private function getHoldMinutes(): int
+    {
+        $raw = config('booking.hold_minutes');
+
+        if (! is_int($raw) && ! (is_string($raw) && ctype_digit($raw))) {
+            throw new InvalidArgumentException('booking.hold_minutes must be a positive integer.');
+        }
+
+        $minutes = (int) $raw;
+        if ($minutes <= 0) {
+            throw new InvalidArgumentException('booking.hold_minutes must be a positive integer.');
+        }
+
+        return $minutes;
+    }
+
+    /**
+     * @param  list<string>  $seats
+     */
+    private function insertLegTickets(
+        Booking $booking,
+        Trip $trip,
+        string $legType,
+        array $seats,
+        ?int $boardingStopId,
+        string $passengerName,
+        string $passengerPhone,
+        float $unitPrice,
+    ): void {
+        foreach ($seats as $seatNo) {
+            try {
+                Ticket::create([
+                    'ticket_number' => $this->generateUniqueTicketNumber(),
+                    'booking_id' => $booking->id,
+                    'trip_id' => $trip->id,
+                    'leg_type' => $legType,
+                    'from_city_id' => $trip->from_city_id,
+                    'to_city_id' => $trip->to_city_id,
+                    'boarding_stop_id' => $boardingStopId,
+                    'passenger_name' => $passengerName,
+                    'passenger_phone' => $passengerPhone,
+                    'seat_no' => $seatNo,
+                    'is_active_seat' => 1,
+                    'price' => $unitPrice,
+                    'qr_token' => hash('sha256', Str::uuid()->toString() . Str::random(16)),
+                    'boarding_status' => Ticket::BOARDING_PENDING,
+                ]);
+            } catch (QueryException $e) {
+                if ($this->isUniqueConstraintViolation($e)) {
+                    throw $this->buildSeatConflictException($trip, [$seatNo], $legType);
+                }
+
+                throw $e;
+            }
+        }
+    }
+
+    private function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        if (in_array($sqlState, ['23000', '23505'], true)) {
+            return true;
+        }
+
+        $msg = $e->getMessage();
+
+        return str_contains($msg, 'UNIQUE constraint failed')
+            || str_contains($msg, 'Duplicate entry')
+            || str_contains($msg, 'tickets_active_seat_unique');
     }
 
     /**
@@ -450,8 +593,9 @@ class BookingService
     /**
      * @param  list<string>  $seats
      */
-    private function assertSeatsAvailable(Trip $trip, array $seats, string $field): void
+    private function assertSeatsAvailable(Trip $trip, array $seats, string $leg): void
     {
+        $field = $leg === Ticket::LEG_RETURN ? 'return_seats' : 'outbound_seats';
         $validSeats = is_array($trip->bus->seats_list) ? $trip->bus->seats_list : [];
 
         foreach ($seats as $seatNo) {
@@ -465,18 +609,30 @@ class BookingService
         $taken = Ticket::query()
             ->where('trip_id', $trip->id)
             ->whereIn('seat_no', $seats)
-            ->where('is_active_seat', 1)
+            ->whereNotNull('is_active_seat')
             ->lockForUpdate()
             ->pluck('seat_no')
             ->all();
 
         if (! empty($taken)) {
-            $separator = app()->getLocale() === 'en' ? ', ' : '، ';
-            $list = implode($separator, $taken);
-            throw ValidationException::withMessages([
-                $field => [__('api.bookings.seats_taken', ['seats' => $list])],
-            ]);
+            throw $this->buildSeatConflictException($trip, $taken, $leg);
         }
+    }
+
+    /**
+     * @param  list<string>  $taken
+     */
+    private function buildSeatConflictException(Trip $trip, array $taken, string $leg): SeatConflictException
+    {
+        $separator = app()->getLocale() === 'en' ? ', ' : '، ';
+        $list = implode($separator, $taken);
+
+        return new SeatConflictException(
+            $trip,
+            array_values($taken),
+            $leg,
+            __('api.bookings.seats_taken', ['seats' => $list]),
+        );
     }
 
     private function resolveBoardingStopId(Trip $trip, mixed $stopId, string $field): ?int
@@ -495,6 +651,30 @@ class BookingService
         $defaultId = $trip->stops()->orderBy('order_number')->value('id');
 
         return $defaultId ? (int) $defaultId : null;
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function bookingRelations(): array
+    {
+        return [
+            'outboundTrip.fromCity',
+            'outboundTrip.toCity',
+            'outboundTrip.bus',
+            'outboundTrip.busRoute',
+            'outboundTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
+            'returnTrip.fromCity',
+            'returnTrip.toCity',
+            'returnTrip.bus',
+            'returnTrip.busRoute',
+            'returnTrip.stops' => fn ($q) => $q->withCount('activeTickets'),
+            'tickets.fromCity',
+            'tickets.toCity',
+            'tickets.trip.bus',
+            'tickets.trip.busRoute',
+            'tickets.boardingStop',
+        ];
     }
 
     private function generateUniqueReference(string $prefix): string

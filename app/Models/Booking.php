@@ -14,8 +14,10 @@ class Booking extends Model
     public const TYPE_ONE_WAY = 'one_way';
     public const TYPE_ROUND_TRIP = 'round_trip';
 
+    public const STATUS_PENDING_CONFIRMATION = 'pending_confirmation';
     public const STATUS_CONFIRMED = 'confirmed';
     public const STATUS_CANCELLED = 'cancelled';
+    public const STATUS_EXPIRED = 'expired';
 
     protected $fillable = [
         'booking_reference',
@@ -35,6 +37,9 @@ class Booking extends Model
         'payment_status',
         'transaction_reference',
         'status',
+        'expires_at',
+        'confirmed_by_id',
+        'confirmed_at',
         'cancelled_at',
         'cancel_reason',
     ];
@@ -46,6 +51,8 @@ class Booking extends Model
             'subtotal' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
+            'expires_at' => 'datetime',
+            'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
     }
@@ -59,9 +66,12 @@ class Booking extends Model
 
     public function statusLabel(): string
     {
-        return $this->status === self::STATUS_CONFIRMED
-            ? __('api.booking_statuses.confirmed')
-            : __('api.booking_statuses.cancelled');
+        return match ($this->status) {
+            self::STATUS_PENDING_CONFIRMATION => __('api.booking_statuses.pending_confirmation'),
+            self::STATUS_CONFIRMED => __('api.booking_statuses.confirmed'),
+            self::STATUS_EXPIRED => __('api.booking_statuses.expired'),
+            default => __('api.booking_statuses.cancelled'),
+        };
     }
 
     public function client(): BelongsTo
@@ -72,6 +82,11 @@ class Booking extends Model
     public function bookedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'booked_by_id');
+    }
+
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by_id');
     }
 
     public function outboundTrip(): BelongsTo

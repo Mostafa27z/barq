@@ -178,8 +178,7 @@ class BusBookingSystemTest extends TestCase
                     'booking' => [
                         'trip_type' => 'one_way',
                         'total_amount' => 200,
-                        'payment_status' => 'paid',
-                        'status' => 'confirmed',
+                        'status' => 'pending_confirmation',
                     ],
                 ],
             ]);
@@ -192,7 +191,7 @@ class BusBookingSystemTest extends TestCase
                 'payment_method' => 'mock_card',
             ]);
 
-        $duplicate->assertStatus(422)->assertJsonValidationErrors(['outbound_seats']);
+        $duplicate->assertStatus(409)->assertJsonPath('data.code', 'SEAT_TAKEN');
     }
 
     public function test_client_can_book_round_trip_with_discount_and_both_legs(): void
@@ -247,7 +246,6 @@ class BusBookingSystemTest extends TestCase
                 'data' => [
                     'booking' => [
                         'status' => 'cancelled',
-                        'payment_status' => 'refunded',
                     ],
                 ],
             ]);
@@ -418,7 +416,7 @@ class BusBookingSystemTest extends TestCase
                 'data' => [
                     'booking' => [
                         'trip_type_label' => 'One Way',
-                        'status_label' => 'Confirmed',
+                        'status_label' => 'Pending Confirmation',
                     ],
                 ],
             ]);

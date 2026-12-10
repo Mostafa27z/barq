@@ -16,8 +16,10 @@
    - في رحلات **الذهاب والعودة**، لازم رحلة الذهاب ورحلة العودة الاتنين يكونوا جوه نفس نافذة الـ 3 أيام، وميعاد العودة بعد ميعاد الذهاب.
 2. **تقييد المدن:**
    - الاختيار مسموح فقط من قائمة المدن المفعلة من لوحة تحكم الأدمن (`GET /api/v1/cities`).
-3. **الدفع التجريبي (Mock Payment):**
-   - طرق الدفع المتاحة حالياً: `mock_card`، `mock_wallet`، `cash` ويتم تأكيد الحجز مباشرة بمرجع تجريبي `MOCK-...` لحين ربط بوابة الدفع الفعلية.
+3. **دورة حياة الحجز (بدون بوابة دفع في التطبيق):**
+   - الحجز من تطبيق العميل (`POST /api/v1/client/bookings`) ينشئ حجز مؤقت بحالة `pending_confirmation` مع قفل المقاعد ومهلة انتهاء `expires_at` (من `config('booking.hold_minutes')` افتراضياً 30 دقيقة أو ميعاد قيام الرحلة أيهما أقرب).
+   - خدمة العملاء تؤكد الحجز هاتفياً/واتساب عبر واجهة التأكيد ليتحول إلى `confirmed` ويُلغى وقت الانتهاء (`expires_at = null`).
+   - الحجوزات المؤقتة التي تنتهي مهلتها يتحول وضعها تلقائياً إلى `expired` عبر الأمر المجدول `bookings:expire-holds` كل دقيقة ويتم تحرير مقاعدها فوراً.
 4. **اللغة والهيدرز:**
    - كل نقاط النهاية في النظام بتدعم خيار اللغة `lang` بالقيمة `ar` (الافتراضي بالعامية المصرية) أو `en` (بالإنجليزية).
    - تقدر تبعته في Query Parameter (`?lang=en`) أو في الـ JSON Body (`"lang": "en"`) أو في هيدر `X-Lang`.
@@ -69,8 +71,12 @@
 }
 ```
 
-### 2. جلب أيام الحجز المتاحة (شريط الـ 3 أيام)
-`GET /api/v1/booking-dates`
+### 2. جلب أيام الحجز المتاحة (شريط الـ 3 أيام حسب خط السير)
+`GET /api/v1/booking-dates?from_city_id=1&to_city_id=2`
+
+- **بدون معاملات (`GET /api/v1/booking-dates`):** للتوافق مع الإصدارات السابقة، يرجع أيام النافذة الثلاثة (`Today`, `Today+1`, `Today+2`).
+- **مع تحديد خط السير (`from_city_id` و `to_city_id` مختلفين):** يرجع فقط الأيام التي تحتوي على رحلات متاحة للبيع داخل نافذة الـ 3 أيام مع عدد الرحلات `trips_count` لكل يوم (الأيام التي بها `0` رحلات لا تظهر).
+- **أخطاء التحقق (`422`):** عند إرسال `to_city_id` مساوياً لـ `from_city_id` أو مدينة غير موجودة.
 
 ```json
 {
@@ -79,25 +85,12 @@
   "data": {
     "dates": [
       {
-        "date": "2026-11-26",
+        "date": "2026-12-10",
         "label": "النهارده",
         "day_name": "الخميس",
-        "day_number": "26",
-        "month_name": "نوفمبر"
-      },
-      {
-        "date": "2026-11-27",
-        "label": "بكره",
-        "day_name": "الجمعة",
-        "day_number": "27",
-        "month_name": "نوفمبر"
-      },
-      {
-        "date": "2026-11-28",
-        "label": "بعد بكره",
-        "day_name": "السبت",
-        "day_number": "28",
-        "month_name": "نوفمبر"
+        "day_number": "10",
+        "month_name": "ديسمبر",
+        "trips_count": 3
       }
     ],
     "window_days": 3
@@ -106,15 +99,18 @@
 ```
 
 ### 3. البحث عن رحلات (ذهاب بس أو ذهاب وعودة)
-`GET /api/v1/trips/search?from_city_id=1&to_city_id=2&date=2026-11-27&trip_type=round_trip&return_date=2026-11-28`
+`GET /api/v1/trips/search?from_city_id=1&to_city_id=2&date=2026-12-11&trip_type=round_trip&return_date=2026-12-12`
 
-| المعامل | مطلوب | الوصف |
-|---|---|---|
-| `from_city_id` | نعم | رقم مدينة القيام |
-| `to_city_id` | نعم | رقم مدينة الوصول |
-| `date` | نعم | تاريخ الذهاب (`YYYY-MM-DD`) داخل الـ 3 أيام |
-| `trip_type` | لا | `one_way` (افتراضي) أو `round_trip` |
-| `return_date` | لو `round_trip` | تاريخ العودة (`YYYY-MM-DD`) داخل الـ 3 أيام |
+| المعامل | النوع | مطلوب | الوصف |
+|---|---|---|---|
+| `from_city_id` | integer | نعم | رقم مدينة القيام |
+| `to_city_id` | integer | نعم | رقم مدينة الوصول (يجب أن يختلف عن `from_city_id`) |
+| `date` | string (`Y-m-d`) | نعم | تاريخ الذهاب داخل نافذة الـ 3 أيام |
+| `trip_type` | string | لا | `one_way` (افتراضي) أو `round_trip` |
+| `return_date` | string (`Y-m-d`) | لو `round_trip` | تاريخ العودة داخل نافذة الـ 3 أيام ولا يسبق `date` |
+
+- **الرد (`200 OK`):** يرجع دائماً مصفوفتي `outbound_trips` و `return_trips` بالإضافة إلى `has_outbound` و `has_return` (`boolean`) لتسهيل إظهار/إخفاء تبويب العودة في التطبيق بدون أخطاء `404` عند عدم وجود رحلات.
+- **الأخطاء (`422`):** `to_city_id == from_city_id`، غياب `return_date` في الذهاب والعودة، أو تاريخ خارج نافذة الـ 3 أيام.
 
 ### 4. خريطة مقاعد الرحلة
 `GET /api/v1/trips/{trip_id}/seats`
@@ -154,41 +150,94 @@
 }
 ```
 
+### 6. جلب إعلانات التطبيق (`Ads`)
+`GET /api/v1/ads`
+
+يرجع الإعلانات المفعلة مرتبة حسب `sort_order` لعرضها في شاشات التطبيق مع مدة ظهور كل إعلان بالثواني:
+```json
+{
+  "success": true,
+  "message": "تم جلب الإعلانات بنجاح.",
+  "data": {
+    "ads": [
+      {
+        "id": 1,
+        "title": "عرض الشتاء من برق",
+        "description": "خصم 20% على رحلات القاهرة - الغردقة",
+        "image": "https://favored-lightpink-curlew-28.hostingersite.com/storage/ads/banner.jpg",
+        "image_url": "https://favored-lightpink-curlew-28.hostingersite.com/storage/ads/banner.jpg",
+        "duration": 5,
+        "duration_seconds": 5,
+        "sort_order": 1,
+        "is_active": true
+      }
+    ]
+  }
+}
+```
+
 ---
 
 ## ثانياً: واجهات تطبيق العميل (`role: client`)
 
 كل الروابط التالية تحتاج هيدر `Authorization: Bearer <CLIENT_TOKEN>`.
 
-### 1. تأكيد حجز جديد (ذهاب بس أو ذهاب وعودة)
-`POST /api/v1/client/bookings`
+### 1. إنشاء طلب حجز مؤقت (ذهاب بس أو ذهاب وعودة)
+`POST /api/v1/client/bookings` (يتطلب `Authorization: Bearer <CLIENT_TOKEN>`)
 
-#### مثال حجز ذهاب بس (One Way)
+| الحقل | النوع | مطلوب | الوصف |
+|---|---|---|---|
+| `trip_type` | string | نعم | `one_way` أو `round_trip` |
+| `outbound_trip_id` | integer | نعم | رقم رحلة الذهاب |
+| `outbound_seats` | array of strings | نعم | رموز مقاعد الذهاب مثل `["B3", "B4"]` |
+| `outbound_stop_id` | integer | لا | محطة الصعود للذهاب (افتراضياً أول محطة) |
+| `return_trip_id` | integer | لو `round_trip` | رقم رحلة العودة (مختلف عن `outbound_trip_id`) |
+| `return_seats` | array of strings | لو `round_trip` | رموز مقاعد العودة (بنفس عدد مقاعد الذهاب) |
+| `return_stop_id` | integer | لا | محطة الصعود للعودة |
+| `passenger_name` | string | لا | اسم الراكب (افتراضياً اسم صاحب الحساب) |
+| `passenger_phone` | string | لا | موبايل الراكب (مطلوب فقط لو الحساب بدون رقم موبايل) |
+
+#### مثال طلب ذهاب بس
 ```json
 {
   "trip_type": "one_way",
   "outbound_trip_id": 1,
   "outbound_seats": ["B3", "B4"],
   "passenger_name": "يوسف إبراهيم",
-  "passenger_phone": "01000000007",
-  "payment_method": "mock_card"
+  "passenger_phone": "01000000007"
 }
 ```
 
-#### مثال حجز ذهاب وعودة (Round Trip)
+#### مثال طلب ذهاب وعودة
 ```json
 {
   "trip_type": "round_trip",
   "outbound_trip_id": 1,
   "outbound_seats": ["A3"],
   "return_trip_id": 4,
-  "return_seats": ["B1"],
-  "payment_method": "mock_wallet"
+  "return_seats": ["B1"]
 }
 ```
 
-- يرجع `201 Created` مع تفاصيل الحجز (`booking_reference`) وكل التذاكر (`tickets`) مطابقة لنموذج `TicketModel` (`company_name`, `seat_class`, `seat_number`, `from_code`, `from_city`, `to_code`, `to_city`, `departure_time`, `arrival_time`, `departure_date`, `arrival_date`, `duration`) بالإضافة إلى `ticket_number` و `qr_token` و `leg_type` و `boarding_stop_id`.
-- يمكن إرسال `outbound_stop_id` و `return_stop_id` (اختياريين) لتحديد محطة الصعود، ولو لم يُرسلا يتم ربط التذكرة تلقائياً بأول محطة في الرحلة.
+- **رد النجاح (`201 Created`):** تحول الحالة إلى `pending_confirmation` مع قفل المقاعد وإرجاع `booking_reference` و `expires_at` (`min(now + hold_minutes, departure_at)`) لعرض العد التنازلي في التطبيق.
+- **تعارض المقاعد (`409 Conflict` - `SEAT_TAKEN`):** لو كان أي مقعد محجوزاً (سواء مؤقتاً أو مؤكداً)، تفشل العملية بالكامل بدون حجز جزئي ويرجع خريطة المقاعد المحدثة فوراً:
+```json
+{
+  "success": false,
+  "message": "المقاعد (B3) محجوزة بالفعل، اختار مقاعد تانية.",
+  "data": {
+    "code": "SEAT_TAKEN",
+    "leg": "outbound",
+    "unavailable_seats": ["B3"],
+    "seats": {
+      "trip_id": 1,
+      "booked_seats": ["B3"],
+      "grid": []
+    }
+  }
+}
+```
+- **أخطاء التحقق (`422`):** بيانات ناقصة أو رحلة خارج نافذة الـ 3 أيام أو مقعد غير موجود في خريطة الأتوبيس.
 
 ### 2. عرض تذاكر العميل (`TicketModel`)
 `GET /api/v1/client/tickets`
@@ -228,14 +277,48 @@
 ### 4. عرض تفاصيل حجز محدد بالمرجع
 `GET /api/v1/client/bookings/{booking_reference}`
 
-### 5. إلغاء حجز
-`POST /api/v1/client/bookings/{booking_reference}/cancel`
+### 5. إلغاء حجز (للعميل)
+`POST /api/v1/client/bookings/{bookingReference}/cancel` (يتطلب `Authorization: Bearer <CLIENT_TOKEN>`)
 
-```json
-{
-  "reason": "تغيير خطة السفر"
-}
-```
+| الحقل | النوع | مطلوب | الوصف |
+|---|---|---|---|
+| `reason` | string | لا | سبب الإلغاء |
+| `leg` | string | لا | `all` (افتراضي) أو `outbound` (يلغي الحجز بالكامل ويحرر كل المقاعد) أو `return` (يلغي رحلة العودة فقط ويترك الذهاب فعالاً) |
+
+- **تحول الحالة:** متاح في حالتي `pending_confirmation` و `confirmed` (قبل قيام الرحلة وقبل صعود الراكب) ← يتحول إلى `cancelled` وتُحرر المقاعد فوراً.
+- **الأخطاء (`422` مع `data.code`):** `BOOKING_ALREADY_CANCELLED`، `BOOKING_EXPIRED`، `TRIP_ALREADY_DEPARTED`، `PASSENGER_ALREADY_BOARDED`، `RETURN_LEG_NOT_FOUND`، `RETURN_LEG_ALREADY_CANCELLED`.
+
+---
+
+## رابعاً: واجهات خدمة العملاء والإدارة لإدارة الحجوزات (`role: customer_service, admin` + صلاحية `manage-bookings`)
+
+تتطلب توكن Sanctum لحساب بدور `customer_service` أو `admin` مع صلاحية `manage-bookings` (`401` لغير المسجل، `403` لتوكن العميل أو التوكن غير المخول).
+
+### 1. تأكيد الحجز المؤقت
+`POST /api/v1/customer-service/bookings/{bookingReference}/confirm`
+
+- **تحول الحالة:** `pending_confirmation` ← `confirmed`، وتصفير `expires_at = null` مع الاحتفاظ بالمقاعد مقفلة وتسجيل `confirmed_by_id` و `confirmed_at`.
+- **رد النجاح (`200 OK`):** يرجع بيانات الحجز المحدثة (`data.booking`).
+- **الأخطاء (`422` مع `data.code`):**
+  - `BOOKING_ALREADY_CONFIRMED`: الحجز مؤكد بالفعل.
+  - `BOOKING_ALREADY_CANCELLED`: الحجز ملغي.
+  - `BOOKING_EXPIRED`: انتهت مهلة الحجز المؤقت.
+  - `TRIP_ALREADY_DEPARTED`: ميعاد قيام الرحلة فات بالفعل.
+
+### 2. إلغاء الحجز من خدمة العملاء
+`POST /api/v1/customer-service/bookings/{bookingReference}/cancel`
+
+- يقبل اختيارياً `{ "reason": "...", "leg": "all|outbound|return" }`.
+- **تحول الحالة:** من `pending_confirmation` أو `confirmed` ← `cancelled` مع تحرير المقاعد فوراً في نفس الـ Transaction (أو تحرير مقاعد العودة فقط عند إرسال `leg = "return"`).
+- **الأخطاء (`422` مع `data.code`):** `BOOKING_ALREADY_CANCELLED`، `BOOKING_EXPIRED`، `RETURN_LEG_NOT_FOUND`، `RETURN_LEG_ALREADY_CANCELLED`.
+
+---
+
+## خامساً: الأمر المجدول لإنهاء الحجوزات المؤقتة (`bookings:expire-holds`)
+
+- **الأمر:** `php artisan bookings:expire-holds` (مجدول تلقائياً كل دقيقة في `routes/console.php`).
+- **الإعدادات:** مدة الحجز المؤقت تُقرأ من `config('booking.hold_minutes')` في `config/booking.php` (`BOOKING_HOLD_MINUTES`، القيمة الافتراضية `30` دقيقة ومقيدة بميعاد قيام الرحلة).
+- **السلوك:** يحول أي حجز في حالة `pending_confirmation` انتهى وقت `expires_at` الخاص به أو تحركت رحلته إلى `expired` ويحرر مقاعده بأمان وبشكل Idempotent.
 
 ---
 

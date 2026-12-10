@@ -319,7 +319,6 @@ class DatabaseSeeder extends Seeder
                 'outbound_seats' => ['A1', 'A2'],
                 'passenger_name' => $client1->name,
                 'passenger_phone' => $client1->phone,
-                'payment_method' => 'mock_card',
                 'client_id' => $client1->id,
             ], $client1, 'mobile_app');
         }
@@ -333,7 +332,6 @@ class DatabaseSeeder extends Seeder
                 'return_seats' => ['B2'],
                 'passenger_name' => $client2->name,
                 'passenger_phone' => $client2->phone,
-                'payment_method' => 'cash',
                 'client_id' => $client2->id,
             ], $cs, 'cs_dashboard');
         }
