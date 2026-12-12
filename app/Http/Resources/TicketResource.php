@@ -34,9 +34,18 @@ class TicketResource extends JsonResource
             ? BookingWindowService::formatLocalizedDate($this->trip->arrival_at)
             : null;
 
+        $tabStatus = 'ongoing';
+        if ($this->boarding_status === 'cancelled' || is_null($this->is_active_seat)) {
+            $tabStatus = 'cancelled';
+        } elseif ($this->trip?->status === 'arrived') {
+            $tabStatus = 'completed';
+        }
+
         return [
             'id' => $this->id,
+            'booking_reference' => $this->whenLoaded('booking', fn () => $this->booking?->booking_reference),
             'ticket_number' => $this->ticket_number,
+            'status' => $tabStatus,
             'company_name' => $this->trip?->bus?->company_name ?: __('api.email.brand_name'),
             'seat_class' => $this->trip?->bus?->seat_class ?: 'Standard',
             'seat_number' => $this->seat_no,
@@ -68,6 +77,7 @@ class TicketResource extends JsonResource
             'departure_at' => $this->trip?->departure_at?->toISOString(),
             'arrival_at' => $this->trip?->arrival_at?->toISOString(),
             'bus_name' => $this->trip?->bus?->name,
+            'trip' => $this->whenLoaded('trip', fn () => new TripResource($this->trip)),
         ];
     }
 }

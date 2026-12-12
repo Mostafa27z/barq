@@ -74,6 +74,44 @@ return [
         'search_results' => 'Trip search results.',
         'seats_fetched' => 'Seat map retrieved successfully.',
         'stops_fetched' => 'Trip stops retrieved successfully.',
+        'routes_fetched' => 'Routes fetched successfully.',
+    ],
+
+    // Driver & Live Tracking
+    'driver' => [
+        'trips_fetched' => 'Assigned trips fetched successfully.',
+        'trip_id_required' => 'Trip ID is required.',
+        'trip_unauthorized' => 'You are not assigned to this trip.',
+        'trip_details_fetched' => 'Trip details fetched successfully.',
+        'location_updated' => 'Bus location updated successfully.',
+        'location_fetched' => 'Bus location fetched successfully.',
+        'location_unavailable' => 'Live bus location is not available yet.',
+        'cannot_skip_stop_with_riders' => 'Cannot skip a stop that has booked riders.',
+        'stop_updated' => 'Stop status updated successfully.',
+    ],
+
+    // Notifications
+    'notifications' => [
+        'fetched' => 'Notifications fetched successfully.',
+        'marked_read' => 'Notification marked as read.',
+        'marked_all_read' => 'All notifications marked as read.',
+    ],
+
+    // Help Center
+    'help_center' => [
+        'fetched' => 'Help center content fetched successfully.',
+        'faqs' => [
+            [
+                'id' => 1,
+                'question' => 'How do I cancel my ticket?',
+                'answer' => 'Open My Tickets, select your booking, and tap Cancel before departure.',
+            ],
+            [
+                'id' => 2,
+                'question' => 'When is my booking confirmed?',
+                'answer' => 'After submitting your booking, customer service will confirm it before the hold expires.',
+            ],
+        ],
     ],
 
     // Ads

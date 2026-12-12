@@ -19,6 +19,7 @@ class Trip extends Model
 
     protected $fillable = [
         'trip_code',
+        'boarding_code',
         'bus_route_id',
         'from_city_id',
         'to_city_id',
@@ -31,6 +32,11 @@ class Trip extends Model
         'price',
         'status',
         'notes',
+        'current_lat',
+        'current_lng',
+        'current_bearing',
+        'current_speed',
+        'location_updated_at',
     ];
 
     protected function casts(): array
@@ -40,6 +46,11 @@ class Trip extends Model
             'departure_at' => 'datetime',
             'arrival_at' => 'datetime',
             'price' => 'decimal:2',
+            'current_lat' => 'float',
+            'current_lng' => 'float',
+            'current_bearing' => 'float',
+            'current_speed' => 'float',
+            'location_updated_at' => 'datetime',
         ];
     }
 

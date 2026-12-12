@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\V1\AdApiController;
 use App\Http\Controllers\Api\V1\ClientBookingApiController;
 use App\Http\Controllers\Api\V1\CustomerServiceBookingController;
+use App\Http\Controllers\Api\V1\DriverTripApiController;
+use App\Http\Controllers\Api\V1\NotificationApiController;
 use App\Http\Controllers\Api\V1\SupervisorApiController;
 use App\Http\Controllers\Api\V1\TripApiController;
 use Illuminate\Support\Facades\Route;
@@ -45,7 +47,33 @@ Route::prefix('v1')->group(function () {
     Route::get('/trips/search', [TripApiController::class, 'search'])->name('api.v1.trips.search');
     Route::get('/trips/{trip}/seats', [TripApiController::class, 'seats'])->name('api.v1.trips.seats');
     Route::get('/trips/{trip}/stops', [TripApiController::class, 'stops'])->name('api.v1.trips.stops');
+    Route::get('/trips/{trip}/location', [DriverTripApiController::class, 'location'])->name('api.v1.trips.location.show');
+    Route::get('/routes', [TripApiController::class, 'routes'])->name('api.v1.routes.index');
+    Route::get('/help-center', [TripApiController::class, 'helpCenter'])->name('api.v1.help-center');
     Route::get('/ads', [AdApiController::class, 'index'])->name('api.v1.ads.index');
+
+    // Notifications (Any Authenticated User)
+    Route::middleware('auth:sanctum')->prefix('notifications')->group(function () {
+        Route::get('/', [NotificationApiController::class, 'index'])->name('api.v1.notifications.index');
+        Route::patch('/read-all', [NotificationApiController::class, 'markAllAsRead'])->name('api.v1.notifications.read-all');
+        Route::patch('/{notification}/read', [NotificationApiController::class, 'markAsRead'])->name('api.v1.notifications.read');
+    });
+
+    // Driver Mobile App Endpoints
+    Route::prefix('driver')->middleware(['auth:sanctum', 'role:driver'])->group(function () {
+        Route::get('/trips', [DriverTripApiController::class, 'trips'])->name('api.v1.driver.trips.index');
+    });
+
+    // Shared Driver & Supervisor Trip Operations
+    Route::middleware(['auth:sanctum', 'role:driver,supervisor'])->group(function () {
+        Route::get('/trips/{trip}/details', [DriverTripApiController::class, 'details'])->name('api.v1.trips.details');
+        Route::patch('/trips/{trip}/status', [DriverTripApiController::class, 'updateStatus'])->name('api.v1.trips.status');
+        Route::patch('/trips/{trip}/stops/{stop}', [DriverTripApiController::class, 'updateStop'])->name('api.v1.trips.stops.update');
+    });
+
+    Route::middleware(['auth:sanctum', 'role:driver'])->group(function () {
+        Route::post('/trips/{trip}/location', [DriverTripApiController::class, 'updateLocation'])->name('api.v1.trips.location.update');
+    });
 
     // Client Mobile App Endpoints
     Route::prefix('client')->middleware(['auth:sanctum', 'role:client'])->group(function () {
@@ -76,4 +104,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/tickets/scan', [SupervisorApiController::class, 'scanTicket'])->name('api.v1.supervisor.tickets.scan');
         Route::patch('/trips/{trip}/status', [SupervisorApiController::class, 'updateTripStatus'])->name('api.v1.supervisor.trips.status');
     });
+});
+
+// Flutter Compatibility Alias Routes (non-versioned paths defined in Flutter ApiEndpoints)
+Route::middleware(['auth:sanctum', 'role:client'])->prefix('bookings')->group(function () {
+    Route::get('/', [ClientBookingApiController::class, 'tickets'])->name('api.alias.bookings.index');
+    Route::post('/create', [ClientBookingApiController::class, 'store'])->name('api.alias.bookings.create');
+    Route::get('/{bookingReference}', [ClientBookingApiController::class, 'show'])->name('api.alias.bookings.show');
+    Route::post('/{bookingReference}/cancel', [ClientBookingApiController::class, 'cancel'])->name('api.alias.bookings.cancel');
+});
+
+Route::middleware(['auth:sanctum', 'role:driver,supervisor'])->prefix('trips')->group(function () {
+    Route::get('/', [DriverTripApiController::class, 'trips'])->name('api.alias.trips.index');
+    Route::get('/details', [DriverTripApiController::class, 'details'])->name('api.alias.trips.details');
 });

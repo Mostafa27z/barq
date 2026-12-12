@@ -1,6 +1,6 @@
 # توثيق واجهات برمجة التطبيقات لنظام حجز برق (Bus Booking API v1)
 
-دليل متكامل لربط تطبيقات **Flutter** (تطبيق العميل وتطبيق المشرف) مع نظام شركة **برق للنقل الجماعي**.
+دليل متكامل لربط تطبيقات **Flutter** (تطبيق العميل، وتطبيق السائق، وتطبيق المشرف) مع نظام شركة **برق للنقل الجماعي**.
 
 ---
 
@@ -115,7 +115,37 @@
 ### 4. خريطة مقاعد الرحلة
 `GET /api/v1/trips/{trip_id}/seats`
 
-يرجع `grid` مقسم إلى صفوف (`row_label`, `left`, `right`) وكل مقعد يحتوي على `seat_no` و `status` (`available` أو `booked`).
+يرجع `grid` مقسم إلى صفوف (`row_label`, `left`, `right`) ومصفوفة `booked_seats` كعناصر `{ "seat_no": "B3", "status": "booked" }` مطابقة لنموذج `SeatsMapModel` في Flutter:
+```json
+{
+  "success": true,
+  "message": "تم جلب خريطة المقاعد بنجاح.",
+  "data": {
+    "trip_id": 1,
+    "trip_code": "TRP-20261204-CA1",
+    "bus_name": "برق الملكي VIP",
+    "columns_layout": "2x1",
+    "total_seats": 30,
+    "booked_count": 1,
+    "available_count": 29,
+    "booked_seats": [
+      { "seat_no": "B3", "status": "booked" }
+    ],
+    "grid": [
+      {
+        "row_label": "A",
+        "left": [
+          { "seat_no": "A1", "status": "available" },
+          { "seat_no": "A2", "status": "available" }
+        ],
+        "right": [
+          { "seat_no": "A3", "status": "available" }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ### 5. محطات الرحلة (`StopItemModel`)
 `GET /api/v1/trips/{trip_id}/stops`
@@ -142,6 +172,8 @@
         "is_expanded_by_default": true,
         "theme_variant": "teal",
         "arrived_at": null,
+        "skipped_at": null,
+        "skipped": false,
         "has_no_riders": false,
         "has_image": false
       }
@@ -153,7 +185,7 @@
 ### 6. جلب إعلانات التطبيق (`Ads`)
 `GET /api/v1/ads`
 
-يرجع الإعلانات المفعلة مرتبة حسب `sort_order` لعرضها في شاشات التطبيق مع مدة ظهور كل إعلان بالثواني:
+يرجع الإعلانات المفعلة مرتبة حسب `sort_order` لعرضها في شاشات التطبيق مع مدة ظهور كل إعلان بالثواني وحقول `author` و `date`:
 ```json
 {
   "success": true,
@@ -164,6 +196,8 @@
         "id": 1,
         "title": "عرض الشتاء من برق",
         "description": "خصم 20% على رحلات القاهرة - الغردقة",
+        "author": "برق للنقل الجماعي",
+        "date": "10 Dec, 2026",
         "image": "https://favored-lightpink-curlew-28.hostingersite.com/storage/ads/banner.jpg",
         "image_url": "https://favored-lightpink-curlew-28.hostingersite.com/storage/ads/banner.jpg",
         "duration": 5,
@@ -175,6 +209,43 @@
   }
 }
 ```
+
+### 7. جلب خطوط السير المتاحة
+`GET /api/v1/routes?search=Alex`
+
+يرجع خطوط السير المفعلة مع إمكانية البحث باسم المدينة أو الكود:
+```json
+{
+  "success": true,
+  "message": "تم جلب خطوط السير بنجاح.",
+  "data": {
+    "routes": [
+      {
+        "id": 1,
+        "name": "القاهرة - الإسكندرية",
+        "code": "CAI-ALX",
+        "distance_km": 220,
+        "duration_minutes": 180,
+        "duration_formatted": "3 ساعات",
+        "one_way_price": 220,
+        "round_trip_discount": 40,
+        "stops_count": 2,
+        "active_buses_count": 4
+      }
+    ]
+  }
+}
+```
+
+### 8. مركز المساعدة والأسئلة الشائعة
+`GET /api/v1/help-center`
+
+يرجع أرقام الدعم (`support_phone`, `whatsapp`) وقائمة `faqs` مترجمة حسب `lang`.
+
+### 9. قراءة الموقع المباشر للأتوبيس (`GPS`)
+`GET /api/v1/trips/{trip_id}/location`
+
+يرجع آخر إحداثيات مسجلة للرحلة (`latitude`, `longitude`, `bearing`, `speed`, `updated_at`) أو `404` لو السائق لسه مسجلش موقع.
 
 ---
 
@@ -231,7 +302,9 @@
     "unavailable_seats": ["B3"],
     "seats": {
       "trip_id": 1,
-      "booked_seats": ["B3"],
+      "booked_seats": [
+        { "seat_no": "B3", "status": "booked" }
+      ],
       "grid": []
     }
   }
@@ -240,9 +313,10 @@
 - **أخطاء التحقق (`422`):** بيانات ناقصة أو رحلة خارج نافذة الـ 3 أيام أو مقعد غير موجود في خريطة الأتوبيس.
 
 ### 2. عرض تذاكر العميل (`TicketModel`)
-`GET /api/v1/client/tickets`
+`GET /api/v1/client/tickets?status=ongoing` (أو مسار التوافق `GET /api/bookings?status=ongoing`)
 
-يرجع قائمة كل تذاكر العميل بالحقول المباشرة لنموذج `TicketModel`:
+- يدعم الفلترة الاختيارية بـ `status`: `ongoing` | `completed` | `cancelled`.
+- يرجع الحقول المباشرة لنموذج `TicketModel` بالإضافة إلى `booking_reference` و `status` وكائن `trip` المتداخل (`TripResource`) لبطاقة التذكرة في Flutter:
 ```json
 {
   "success": true,
@@ -251,7 +325,9 @@
     "tickets": [
       {
         "id": 1,
+        "booking_reference": "BRQ-A1B2C3",
         "ticket_number": "TKT-482910",
+        "status": "ongoing",
         "company_name": "برق للنقل الجماعي",
         "seat_class": "VIP",
         "seat_number": "A1",
@@ -264,12 +340,22 @@
         "departure_date": "الخميس 4 ديسمبر 2026",
         "arrival_date": "الخميس 4 ديسمبر 2026",
         "duration": "3 ساعات",
-        "qr_token": "..."
+        "qr_token": "...",
+        "trip": {
+          "id": 1,
+          "trip_code": "TRP-20261204-CA1"
+        }
       }
     ]
   }
 }
 ```
+
+> **مسارات التوافق مع Flutter (`ApiEndpoints`):** كما تعمل المسارات المختصرة التالية بنفس الصيغة لتوكن العميل:
+> - `GET /api/bookings` ← `GET /api/v1/client/tickets`
+> - `POST /api/bookings/create` ← `POST /api/v1/client/bookings`
+> - `GET /api/bookings/{bookingReference}` ← `GET /api/v1/client/bookings/{bookingReference}`
+> - `POST /api/bookings/{bookingReference}/cancel` ← `POST /api/v1/client/bookings/{bookingReference}/cancel`
 
 ### 3. عرض حجوزات العميل
 `GET /api/v1/client/bookings`
@@ -322,24 +408,33 @@
 
 ---
 
-## ثالثاً: واجهات تطبيق المشرف (`role: supervisor`)
+## ثالثاً: واجهات تطبيق السائق والمشرف (`role: driver, supervisor`)
 
-كل الروابط التالية تحتاج هيدر `Authorization: Bearer <SUPERVISOR_TOKEN>`.
+كل الروابط التالية تحتاج هيدر `Authorization: Bearer <DRIVER_OR_SUPERVISOR_TOKEN>`.
 
-### 1. رحلات المشرف المكلف بيها
+### أ. واجهات السائق والرحلات المشتركة
+- `GET /api/v1/driver/trips` (وكذلك مسار التوافق `GET /api/trips` لكل من السائق والمشرف): يرجع رحلات المستخدم المكلف بها شاملة حقول بطاقة السائق (`title`, `time`, `route`, `riders_boarded`, `total_riders`, `current_step`, `total_steps`, `status`).
+- `GET /api/v1/trips/{trip_id}/details` (وكذلك مسار التوافق `GET /api/trips/details?trip_id={trip_id}`): يرجع `route_title`, `distance_label`, `duration_label`, `riders_count`, `boarding_code`, `status`, `stops` (`StopItemModel`), و `manifest`.
+- `PATCH /api/v1/trips/{trip_id}/status`: تحديث حالة الرحلة (`boarding` | `departed` | `arrived`).
+- `POST /api/v1/trips/{trip_id}/location` (للسائق فقط): تحديث الموقع المباشر `{ "latitude": 30.0444, "longitude": 31.2357, "bearing": 120.5, "speed": 75.0 }`.
+- `PATCH /api/v1/trips/{trip_id}/stops/{stop_id}`: تنفيذ إجراء على المحطة `{ "action": "skip" | "arrive" | "set_next" }` (يرجع `422` لو حاولت عمل `skip` لمحطة عليها ركاب).
+
+### ب. واجهات المشرف (`role: supervisor`)
+
+#### 1. رحلات المشرف المكلف بيها
 `GET /api/v1/supervisor/trips?date=2026-11-27&status=scheduled`
 
-### 2. كشف ركاب الرحلة وخريطة المقاعد والمحطات (Manifest & Stops)
+#### 2. كشف ركاب الرحلة وخريطة المقاعد والمحطات (Manifest & Stops)
 `GET /api/v1/supervisor/trips/{trip_id}`
 
 يرجع تفاصيل الرحلة، وخريطة المقاعد، وقائمة المحطات (`stops` بصيغة `StopItemModel`)، وقائمة كل التذاكر النشطة (`manifest`) مع `boarding_status` وملخص الأعداد (`total_seats`, `booked_count`, `boarded_count`, `pending_count`).
 
-### 3. محطات رحلة المشرف وتحديث المحطة الحالية
+#### 3. محطات رحلة المشرف وتحديث المحطة الحالية
 - `GET /api/v1/supervisor/trips/{trip_id}/stops`: جلب محطات الرحلة (`StopItemModel`) مع `riders_count` لكل محطة.
 - `PATCH /api/v1/supervisor/trips/{trip_id}/stops/{stop_id}/next`: تعيين محطة معينة كـ `is_next_stop = true`.
 - `PATCH /api/v1/supervisor/trips/{trip_id}/stops/{stop_id}/arrive`: تسجيل الوصول للمحطة الحالية (`arrived_at`) ونقل علامة `is_next_stop` تلقائياً للمحطة التالية.
 
-### 4. مسح QR التذكرة وتسجيل صعود الراكب
+#### 4. مسح QR التذكرة وتسجيل صعود الراكب
 `POST /api/v1/supervisor/tickets/scan`
 
 ```json
@@ -352,7 +447,7 @@
 
 - يتحقق السيرفر أن التذكرة تابعة لرحلة يشرف عليها هذا المشرف فقط، وأنها غير ملغية، ولم يتم مسحها مسبقاً، ثم يحولها إلى `boarded`.
 
-### 5. تحديث حالة الرحلة
+#### 5. تحديث حالة الرحلة
 `PATCH /api/v1/supervisor/trips/{trip_id}/status`
 
 ```json
@@ -361,3 +456,12 @@
 }
 ```
 القيم المسموح بها: `boarding` (جاري الصعود) | `departed` (اتحركت) | `arrived` (وصلت بالسلامة).
+
+---
+
+## سادساً: الإشعارات (`Notifications`)
+
+متاحة لأي مستخدم مسجل دخول (`Authorization: Bearer <TOKEN>`):
+- `GET /api/v1/notifications`: جلب قائمة الإشعارات وعدد غير المقروء `unread_count`.
+- `PATCH /api/v1/notifications/{notification_id}/read`: تعليم إشعار كمقروء وإرجاع `unread_count` المحدث.
+- `PATCH /api/v1/notifications/read-all`: تعليم كل إشعارات المستخدم كمقروءة.

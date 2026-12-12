@@ -32,6 +32,8 @@ class StopItemResource extends JsonResource
             'is_expanded_by_default' => (bool) $this->is_expanded_by_default,
             'theme_variant' => $this->theme_variant,
             'arrived_at' => $this->arrived_at?->toISOString(),
+            'skipped_at' => $this->skipped_at?->toISOString(),
+            'skipped' => ! is_null($this->skipped_at),
             'has_no_riders' => $ridersCount <= 0,
             'has_image' => ! empty($this->image_url) || ! empty($this->asset_image_path),
         ];

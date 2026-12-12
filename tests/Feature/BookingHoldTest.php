@@ -153,7 +153,7 @@ class BookingHoldTest extends TestCase
         // Seat held by pending_confirmation booking shows as booked to other clients
         $seatsEndpoint = $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/seats");
         $seatsEndpoint->assertStatus(200)
-            ->assertJsonPath('data.booked_seats', ['A1'])
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'A1', 'status' => 'booked']])
             ->assertJsonPath('data.grid.0.left.0.status', 'booked');
 
         // Second client requesting A1 gets 409 SEAT_TAKEN with the identical seat map
@@ -203,7 +203,7 @@ class BookingHoldTest extends TestCase
         $multi->assertStatus(409)
             ->assertJsonPath('data.code', 'SEAT_TAKEN')
             ->assertJsonPath('data.unavailable_seats', ['A2'])
-            ->assertJsonPath('data.seats.booked_seats', ['A2']);
+            ->assertJsonPath('data.seats.booked_seats', [['seat_no' => 'A2', 'status' => 'booked']]);
 
         $this->assertDatabaseCount('bookings', 1);
         $this->assertDatabaseCount('tickets', 1);
@@ -260,7 +260,7 @@ class BookingHoldTest extends TestCase
 
         // B1 is free again, B2 stays booked
         $seatsAfter = $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/seats");
-        $seatsAfter->assertJsonPath('data.booked_seats', ['B2']);
+        $seatsAfter->assertJsonPath('data.booked_seats', [['seat_no' => 'B2', 'status' => 'booked']]);
 
         // Another client now books freed seat B1
         $this->app['auth']->forgetGuards();
@@ -382,7 +382,7 @@ class BookingHoldTest extends TestCase
             ->assertJsonPath('data.booking.tickets.0.id', $ticketIdBefore);
 
         $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/seats")
-            ->assertJsonPath('data.booked_seats', ['C2']);
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'C2', 'status' => 'booked']]);
 
         // Confirming again returns 422 with BOOKING_ALREADY_CONFIRMED
         $this->withHeader('Authorization', "Bearer {$csToken}")
@@ -517,9 +517,9 @@ class BookingHoldTest extends TestCase
 
         // Return seat C2 freed, outbound seat B3 still locked
         $this->getJson("/api/v1/trips/{$this->returnTrip->id}/seats")
-            ->assertJsonPath('data.booked_seats', ['C1']);
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'C1', 'status' => 'booked']]);
         $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/seats")
-            ->assertJsonPath('data.booked_seats', ['B3']);
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'B3', 'status' => 'booked']]);
 
         // Valid round trip#2: cancel outbound/whole booking -> releases both legs
         $this->app['auth']->forgetGuards();
@@ -540,9 +540,9 @@ class BookingHoldTest extends TestCase
             ->assertJsonPath('data.booking.status', Booking::STATUS_CANCELLED);
 
         $this->getJson("/api/v1/trips/{$this->outboundTrip->id}/seats")
-            ->assertJsonPath('data.booked_seats', ['B3']);
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'B3', 'status' => 'booked']]);
         $this->getJson("/api/v1/trips/{$this->returnTrip->id}/seats")
-            ->assertJsonPath('data.booked_seats', ['C1']);
+            ->assertJsonPath('data.booked_seats', [['seat_no' => 'C1', 'status' => 'booked']]);
     }
 
     public function test_route_aware_booking_dates_search_tabs_and_form_request_validation(): void

@@ -136,7 +136,10 @@ class BookingService
             'total_seats' => $trip->bus->total_seats,
             'booked_count' => count($bookedSeats),
             'available_count' => max(0, $trip->bus->total_seats - count($bookedSeats)),
-            'booked_seats' => $bookedSeats,
+            'booked_seats' => array_values(array_map(fn (string $seatNo) => [
+                'seat_no' => $seatNo,
+                'status' => 'booked',
+            ], $bookedSeats)),
             'grid' => $grid,
         ];
     }

@@ -30,6 +30,7 @@ class TripStop extends Model
         'is_expanded_by_default',
         'theme_variant',
         'arrived_at',
+        'skipped_at',
     ];
 
     protected function casts(): array
@@ -40,6 +41,7 @@ class TripStop extends Model
             'is_next_stop' => 'boolean',
             'is_expanded_by_default' => 'boolean',
             'arrived_at' => 'datetime',
+            'skipped_at' => 'datetime',
         ];
     }
 

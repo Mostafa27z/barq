@@ -9,12 +9,15 @@ use App\Http\Resources\CityResource;
 use App\Http\Resources\StopItemResource;
 use App\Http\Resources\TripResource;
 use App\Models\Booking;
+use App\Models\Bus;
+use App\Models\BusRoute;
 use App\Models\City;
 use App\Models\Trip;
 use App\Services\BookingService;
 use App\Services\BookingWindowService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class TripApiController extends Controller
 {
@@ -91,5 +94,50 @@ class TripApiController extends Controller
             'trip_code' => $trip->trip_code,
             'stops' => StopItemResource::collection($stops),
         ], __('api.trips.stops_fetched'));
+    }
+
+    public function routes(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $activeBusesCount = Bus::active()->count();
+
+        $query = BusRoute::active()
+            ->with(['fromCity', 'toCity']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('fromCity', fn ($cq) => $cq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
+                    ->orWhereHas('toCity', fn ($cq) => $cq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+            });
+        }
+
+        $routes = $query->get()->map(fn (BusRoute $r) => [
+            'id' => $r->id,
+            'name' => "{$r->fromCity?->name} - {$r->toCity?->name}",
+            'code' => "{$r->fromCity?->code}-{$r->toCity?->code}",
+            'distance_km' => $r->distance_km,
+            'duration_minutes' => $r->duration_minutes,
+            'duration_formatted' => $r->formattedDuration(),
+            'one_way_price' => (float) $r->one_way_price,
+            'round_trip_discount' => (float) $r->round_trip_discount,
+            'from_city' => $r->fromCity ? new CityResource($r->fromCity) : null,
+            'to_city' => $r->toCity ? new CityResource($r->toCity) : null,
+            'image_url' => null,
+            'stops_count' => 2,
+            'active_buses_count' => $activeBusesCount,
+        ]);
+
+        return $this->successResponse([
+            'routes' => $routes,
+        ], __('api.trips.routes_fetched'));
+    }
+
+    public function helpCenter(): JsonResponse
+    {
+        return $this->successResponse([
+            'support_phone' => '+201000000000',
+            'whatsapp' => '+201000000000',
+            'faqs' => trans('api.help_center.faqs'),
+        ], __('api.help_center.fetched'));
     }
 }

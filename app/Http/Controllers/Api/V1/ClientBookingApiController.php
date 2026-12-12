@@ -51,17 +51,34 @@ class ClientBookingApiController extends Controller
 
     public function tickets(Request $request): JsonResponse
     {
-        $tickets = Ticket::query()
+        $query = Ticket::query()
             ->whereHas('booking', fn ($q) => $q->where('client_id', $request->user()->id))
             ->with([
+                'booking',
                 'fromCity',
                 'toCity',
+                'trip.fromCity',
+                'trip.toCity',
                 'trip.bus',
                 'trip.busRoute',
                 'boardingStop',
             ])
-            ->latest()
-            ->get();
+            ->latest();
+
+        $statusFilter = $request->query('status');
+        if ($statusFilter === 'cancelled') {
+            $query->where(fn ($q) => $q->where('boarding_status', Ticket::BOARDING_CANCELLED)->orWhereNull('is_active_seat'));
+        } elseif ($statusFilter === 'completed') {
+            $query->where('boarding_status', '!=', Ticket::BOARDING_CANCELLED)
+                ->whereNotNull('is_active_seat')
+                ->whereHas('trip', fn ($q) => $q->where('status', 'arrived'));
+        } elseif ($statusFilter === 'ongoing') {
+            $query->where('boarding_status', '!=', Ticket::BOARDING_CANCELLED)
+                ->whereNotNull('is_active_seat')
+                ->whereHas('trip', fn ($q) => $q->where('status', '!=', 'arrived'));
+        }
+
+        $tickets = $query->get();
 
         return $this->successResponse([
             'tickets' => TicketResource::collection($tickets),

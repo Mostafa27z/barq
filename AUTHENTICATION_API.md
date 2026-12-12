@@ -28,7 +28,7 @@
 1. **إضافة نظام الأدوار والصلاحيات (`role` و `role_label`):**
    - كل مستخدم أصبح له دور محدد يرجع في بياناته (`client`: عميل، `supervisor`: مشرف رحلة، `driver`: سواق، `customer_service`: خدمة العملاء، `admin`: مدير النظام).
    - التسجيل الذاتي عبر `/api/auth/register` ينشئ حساب بدور `client` تلقائياً، بينما بقية الأدوار تُدار من لوحة تحكم الأدمن.
-   - واجهات تطبيق العميل (`/api/v1/client/*`) مقيدة بدور `client` فقط، وواجهات تطبيق المشرف (`/api/v1/supervisor/*`) مقيدة بدور `supervisor` فقط.
+   - واجهات تطبيق العميل (`/api/v1/client/*` و `/api/bookings/*`) مقيدة بدور `client` فقط، وواجهات المشرف (`/api/v1/supervisor/*`) مقيدة بدور `supervisor`، وواجهات السائق (`/api/v1/driver/*` و `/api/trips/*`) مقيدة بدور `driver` (أو `driver`/`supervisor` للرحلات المشتركة).
 2. **رقم الموبايل إجباري والإيميل اختياري:**
    - أصبح `phone` حقلاً أساسياً وفريداً عند التسجيل وتحديث الحساب، بينما أصبح `email` اختيارياً (`nullable`).
 3. **تسجيل الدخول المزدوج (بالموبايل أو الإيميل):**
@@ -138,6 +138,8 @@ curl -X POST "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/reg
       "name": "يوسف إبراهيم",
       "phone": "01012345678",
       "email": "youssef@example.com",
+      "avatar": null,
+      "needs_phone": false,
       "role": "client",
       "role_label": "عميل",
       "national_id": null,
@@ -188,6 +190,8 @@ curl -X POST "https://favored-lightpink-curlew-28.hostingersite.com/api/auth/log
       "name": "يوسف إبراهيم",
       "phone": "01000000007",
       "email": "client1@barq.eg",
+      "avatar": null,
+      "needs_phone": false,
       "role": "client",
       "role_label": "عميل",
       "national_id": null,

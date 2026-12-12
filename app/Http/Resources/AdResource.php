@@ -18,6 +18,8 @@ class AdResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'description' => $this->description,
+            'author' => __('api.email.brand_name'),
+            'date' => $this->created_at?->format('d M, Y'),
             'image' => $imageUrl,
             'image_url' => $imageUrl,
             'duration' => (int) $this->duration_seconds,
